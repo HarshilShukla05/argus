@@ -46,3 +46,7 @@ venv/
 
 # Local agent settings (shared agent definitions ARE committed)
 .claude/settings.local.json
+
+# Local GCP job config — project and bucket names, not credentials.
+# The committed example is config.env.example.
+infra/gcp/config.env
