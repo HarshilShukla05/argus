@@ -1,0 +1,42 @@
+# Datasets and derived artefacts — never committed.
+# Licences forbid redistribution (see argus/data/ACQUISITION.md), and the
+# working set is ~19 GB. Everything here is reproducible from ACQUISITION.md.
+data/
+runs/
+runs_*.log
+*.zip
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.onnx
+*.engine
+*.h5
+*.weights.h5
+
+# Pose backbones are downloaded on first use
+yolo*.pt
+yolo*.onnx
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local agent settings (shared agent definitions ARE committed)
+.claude/settings.local.json

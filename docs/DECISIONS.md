@@ -1,0 +1,404 @@
+# Argus — decision log
+
+Append-only. Each entry records what was decided, why, and what would reverse it.
+If a decision turns out wrong, add a superseding entry rather than editing history.
+
+---
+
+## D1 — The unit of inference is a dyad, not a frame
+**Status:** active · **Date:** 2026-07-27
+
+Violence is a *relation between two bodies*. A frame-level or single-skeleton
+classifier is asked a question the image cannot answer, and cannot separate a
+punch from a high-five because the distinguishing information is relational.
+
+Every model input is a pair of tracked people over a temporal window. Pairs are
+canonically ordered by track id, with swap augmentation at training time so the
+model is symmetric by construction rather than by luck.
+
+**Reverses if:** dyad enumeration becomes a compute bottleneck in dense crowds
+(>30 simultaneous people per camera) that pruning cannot fix.
+
+---
+
+## D2 — Nothing is measured in pixels
+**Status:** active · **Date:** 2026-07-27
+
+All distances and velocities are expressed in **torso-lengths** (‖mid_shoulder −
+mid_hip‖) and torso-lengths/second. A pixel is not a unit of anything physical:
+the same punch is 200 px/s at 3 m and 20 px/s at 30 m, so a pixel-trained model
+learns the camera rather than the behaviour and fails on the first lens,
+mounting height or resolution it has not seen.
+
+This is what allows one model to serve cameras it was never trained on, and it
+is enforced by a scale-invariance test (`tests/test_core_geometry.py`).
+
+**Reverses if:** never. Any code introducing a raw pixel threshold is a bug.
+
+---
+
+## D3 — Anticipation primes, it never alerts
+**Status:** active · **Date:** 2026-07-27
+
+Predicting a fight ~5 s ahead cannot be precise enough to page a human. The
+limit is base rates, not model quality: pre-fight posture (pointing, crowding,
+chest-bumping, shoving) is common in arguments that never escalate, so even 99%
+specificity buries an operator in false alarms.
+
+The anticipation head therefore drives **Tier 1 (Watch)** only: start the
+pre-roll buffer, raise the camera's frame rate, and lower the Tier 2
+confirmation threshold. It can never raise an alert alone. The speed benefit is
+still real — a primed dyad confirms in ~60 ms instead of ~200 ms.
+
+**Reverses if:** measured Tier-1 precision on real idle footage turns out high
+enough to gate on directly. Do not assume it will.
+
+---
+
+## D4 — Decouple pose rate from model rate
+**Status:** active · **Date:** 2026-07-27
+
+Instrumenting the ballistic predictor showed a 9 TL/s punch crosses a realistic
+gap in **~2 frames at 15 fps**. A 150–250 ms strike simply cannot be caught
+mid-flight when sampled twice.
+
+- Pose + ballistic fast path: **30 fps** (5–8 samples per punch)
+- Temporal dyad model: **15 fps** (every other frame)
+
+Measured headroom supports this: 10.5 ms/frame on MPS against a 33 ms budget.
+
+**Reverses if:** on target edge hardware pose inference exceeds ~28 ms/frame, in
+which case drop the fast path to 20 fps before dropping the model.
+
+---
+
+## D5 — G6 (false alerts per camera per day) is the primary ship gate
+**Status:** active · **Date:** 2026-07-27 · **Raised by:** eval harness review
+
+Every other gate is measured on curated sets where something happens in each
+clip. No deployment looks like that. Adoption is decided by how often the system
+cries wolf on a quiet night shift, and that number was missing from the original
+target table entirely.
+
+**Target: ≤ 0.5 false alerts per camera per 24 h**, measured in shadow mode on
+continuous unedited site footage. At 8 cameras that is ~4/day site-wide; past
+~10/day operators mute the system and every other metric stops mattering.
+
+**Reverses if:** the deployment site's operators state a different tolerance.
+Ask them; do not guess on their behalf.
+
+---
+
+## D6 — Training uses onset-aligned window labels, never clip labels
+**Status:** active · **Date:** 2026-07-27 · **Raised by:** eval harness review
+
+The harness argued a 1.6 s window makes a 250 ms latency target unreachable.
+Half right. The window *slides* and is always full — at onset + 250 ms it spans
+`[onset − 1.35 s, onset + 0.25 s]`, so there is no fill delay. But whether the
+model can fire on 250 ms of evidence inside that window is decided by labelling:
+
+- **Clip-level labels** teach the model to wait for abundant evidence. Rejected.
+- **Onset-aligned window labels** — positive from the *first* window containing
+  any post-onset frame — train it to fire on minimal evidence. Adopted.
+
+G3 latency is measured on the **fused** verdict (`fast_path OR model`), since the
+ballistic path has no window requirement and carries the sub-250 ms mass.
+
+---
+
+## D7 — Statistical power for hard negatives comes from public data
+**Status:** active · **Date:** 2026-07-27 · **Raised by:** eval harness review
+
+Claiming a ≤1% fire rate requires ~381 clips per action (Wilson bound); 0/20
+staged clips only bounds the rate at 16%. We cannot stage 381 hugs.
+
+Resolution: NTU RGB+D 120 carries hundreds of samples per mutual-action class
+(hug, handshake, high-five, pat-on-back, give-object) across many subjects.
+
+- **G2 (gated)** is computed on public negatives with adequate n.
+- **G2b (reported, not gated)** is computed on staged clips for domain realism,
+  always with its confidence interval shown so nobody quotes 0/20 as "0%".
+
+---
+
+## D8 — Dataset splits: cross-subject for NTU, scene-level for video
+**Status:** active · **Date:** 2026-07-27 · **Ratifies eval §2**
+
+- **NTU RGB+D 120**: standard **cross-subject** split. Stricter than cross-view
+  and the comparable benchmark number.
+- **RWF-2000 / RLVS / staged**: **scene-level** holdout. Two clips of the same
+  fight from the same camera are one sample; splitting them across train/test
+  inflates recall.
+- Frames from one clip never span splits, under any protocol.
+
+---
+
+## D9 — Onset labels need a frame-verified refinement pass
+**Status:** open · **Date:** 2026-07-27 · **Raised by:** eval harness review
+
+Live keypress onset marks trail the true strike by 200–300 ms of operator
+reaction time — the same magnitude as the entire G3 target. A 250 ms and a
+500 ms median are currently indistinguishable.
+
+`argus.apps.capture` writes `onset_frame_verified: false` and preserves raw
+marks, so the correction is reversible. **No G3 number is quotable until an
+offline frame-stepping refinement tool exists and has been run.**
+
+**Owner:** unassigned. Blocks G3 reporting, not G3 development.
+
+---
+
+## D17 — Mocap confirms D16 and supplies the kinematics NTU lacks
+**Status:** active · **Date:** 2026-07-28 · **Measured**
+
+Rokoko Combat pack (11 FBX) extracted via `argus/data/mocap.py` (bpy 5.2).
+Peak limb speeds, torso-lengths/second:
+
+| clip | action | wrist | ankle | onset |
+|---|---|---|---|---|
+| KnockOut_Winner | knock_over | **18.8** | 7.0 | 9.00 s |
+| RoundHouseKick | kick | 14.9 | **18.3** | 6.62 s |
+| BigFrontKick | kick | 12.3 | 9.8 | 2.92 s |
+| Boxing | punch | 7.7 | 7.1 | 5.08 s |
+| FightingIdle | stance | 2.6 | 0.8 | — |
+| SwordIdleLight | idle | 0.7 | 0.7 | — |
+
+**The ordering is correct**: violent 7.7–18.8 TL/s (matching real-punch
+biomechanics of 10–18), idle and stance 0.7–2.6. Against NTU's punch 7.2 /
+hug 8.1, this is the discrimination the model could not previously learn, and it
+confirms `STRIKE_MIN_SPEED_TL = 4.0` was right to leave alone.
+
+Onsets are frame-exact (2.92, 5.08, 6.62, 9.00 s), so **D9 becomes closeable** —
+latency is measurable against a ruler with no error for the first time.
+
+### Three bugs found extracting it
+
+1. **Blender returns the bind pose on the first evaluated frame.** Frame 0 sat
+   at the world origin while the clip is 3 m away: a 6.4 TL step, an apparent
+   154 TL/s punch (~73 m/s, four times a world record). Priming the depsgraph
+   with another frame does *not* reliably fix it, so `_drop_rest_pose` detects
+   the artefact in the data instead — a first step many times the median is not
+   human motion. Conservative enough to keep a genuinely explosive opening.
+2. **Substring classification matched in declaration order**, so `boxing`
+   matched `ShadowBoxing` and a strike-at-nothing clip was labelled real
+   violence. Now longest-pattern-wins.
+3. **Pattern keys with underscores never matched** stripped filenames, so the
+   `KnockOut_Winner`/`Loser` pair fell through to `unknown`.
+
+Weapon clips (`SwordFight`, `KnifeFight`) stay `unknown`/negative: the weapon is
+not in the skeleton, so labelling them violent asks the model to separate
+"slash" from "reach" using information the features do not contain.
+
+---
+
+## D16 — NTU cannot teach velocity discrimination; in it, a hug is faster than a punch
+**Status:** active · **Date:** 2026-07-28 · **Measured** · **Most important finding so far**
+
+First trained model (NTU-60, cross-subject, 25 epochs, 72k train windows):
+
+- AUC **0.970**
+- Recall @ FPR ≤3%: **88.1%** (G1 target 92%)
+- **G2 fails on all 8 negative classes**: touch_pocket 10.9%, give_object 6.8%,
+  walk_apart 6.7%, point_finger 5.9%, pat_back 4.2%, hug 2.8%, handshake 2.1%,
+  walk_towards 1.9%. Target is ≤1%.
+
+Every worst case is *a hand approaching another person's body* — precisely what
+`wrist_to_torso` and `wrist_to_head` encode. The model learned "arm toward
+person = violence" and did **not** learn the velocity discrimination that
+separates a punch from a reach.
+
+Measured why. Peak wrist speed per clip, torso-lengths/second:
+
+| action | p50 | p90 |
+|---|---|---|
+| **hug** | **8.11** | **13.55** |
+| punch | 7.21 | 12.81 |
+| push | 6.75 | 11.45 |
+| give_object | 5.43 | 8.56 |
+| point_finger | 4.68 | 8.42 |
+| touch_pocket | 4.10 | 9.44 |
+| handshake | 3.77 | 6.89 |
+
+**In NTU a hug has a faster wrist than a punch.** The velocity signal is not
+merely weak, it is inverted. NTU is lab-acted: subjects pull their punches
+(nobody truly strikes anyone in a Kinect lab) and perform hugs with large
+theatrical arm swings. Real punches reach 10-18 TL/s; real hugs are slow closing
+motions.
+
+Consequences:
+
+1. `STRIKE_MIN_SPEED_TL = 4.0` (PHYSICAL, from real biomechanics) is close to
+   meaningless on NTU — nearly every action clears it. **Do not retune it to fit
+   NTU**; that would fit a real-world constant to a lab artefact.
+2. NTU is good for **spatial/relational** structure (AUC 0.97 proves the dyad
+   features carry signal) and unusable for **kinematic** discrimination.
+3. This failure mode should improve on real footage, where punches are fast and
+   hugs are slow — **but that is a hypothesis, not a result, until tested.**
+4. It raises the priority of mocap (real strike kinematics, frame-exact onsets)
+   and real CCTV above everything else in `docs/DATA_STRATEGY.md`.
+
+**Reverses if:** real-data evaluation shows the same per-action failures, which
+would mean the cause is architectural rather than the dataset.
+
+---
+
+## D14 — NTU onsets are approximated from motion energy, not annotated
+**Status:** active, with a known limit · **Date:** 2026-07-28
+
+D6 requires onset-aligned window labels. NTU carries no onset annotation — clips
+are trimmed and labelled at clip level — so a true onset cannot be recovered.
+
+`argus/data/featurize.py` derives an **action interval** from whole-body motion
+energy and labels windows by overlap with it. Two properties keep this from
+being circular:
+
+- Motion energy comes from raw joint displacement, **not** from the dyad
+  features the model reads, so the label is not a function of the input.
+- It is conservative: the interval is the contiguous span above 35% of peak
+  energy, so quiet lead-in and lead-out frames stay negative even inside a
+  positive clip.
+
+**What this means for the numbers.** NTU results are trustworthy for
+*discrimination* — can it tell a punch from a hug — and only **indicative for
+latency**. No G3/G4/G5 figure derived from NTU alone is quotable.
+
+This is the concrete reason mocap matters (see `docs/NEEDS.md`): mocap has
+frame-exact onsets and can satisfy D6 properly. Until then D9 stays open.
+
+---
+
+## D15 — Cross-subject split, and 22% of NTU mutual-action files are unusable
+**Status:** active · **Date:** 2026-07-28 · **Measured**
+
+Training uses NTU's standard **cross-subject** protocol (D8): the 20 training
+subject ids from Shahroudy et al., CVPR 2016. People in test never appear in
+train, so the model cannot memorise how one individual throws a punch and have
+that scored as generalisation.
+
+Of 10,428 mutual-action files, **2,296 (22%) yield only one tracked body** and
+cannot form a dyad. Investigated rather than accepted:
+
+- Not a bug in our code — the Kinect simply failed to record the second person.
+- **Not systematically biased by camera**: C001 78%, C002 76%, C003 70% usable,
+  so we are not losing a viewpoint wholesale.
+- Worst-affected actions are `walk_towards` (61%), `point_finger`, `give_object`,
+  `touch_pocket`, `handshake` — close-proximity actions where one body occludes
+  the other. The positives (punch/kick/push) are **not** over-represented in the
+  losses, which was the check that mattered.
+
+Net: 8,051 files → 32,204 clips after 4-view CCTV reprojection. Acceptable.
+
+---
+
+## D13 — Group violence: dyads decide *whether*, the scene graph decides *how bad*
+**Status:** active · **Date:** 2026-07-28 · **Raised by:** user
+
+Concern: the dyad unit (D1) cannot represent a gang beating one or two people.
+
+It largely can. Five attackers on one victim decomposes into five dyads, each
+independently showing a limb accelerating toward that victim. Group violence
+produces *more* evidence than a one-on-one, not less. The dyad stays the unit of
+inference and needs no change.
+
+What a per-pair view genuinely cannot express is the *configuration*, so
+`argus/core/scene.py` adds an aggregation layer over dyad verdicts:
+
+- **In-degree** — how many aggressors share one target. `>= 3` classifies
+  `MOB_ASSAULT`, which is a categorically more severe event than three separate
+  fights and is confirmed on configuration rather than waiting for a single
+  dyad to clear a high score.
+- **Onlooker ring** — near-stationary people oriented toward the hotspot. One of
+  the most reliable fight discriminators in CCTV, and invisible to any pair.
+  Requires *low* motion, or every busy corridor becomes a permanent fight.
+- **Dispersal** — outward radial motion of uninvolved people, sometimes
+  detectable when the violence itself is occluded by the crowd around it.
+- **Patterns**: `ONE_ON_ONE` / `BRAWL` / `MOB_ASSAULT`, with victims and
+  aggressors named for the alert payload.
+
+**Reverses if:** never for the aggregation layer. The mob threshold of 3 is a
+guess and should be re-tuned once real group-violence footage is available.
+
+### Two root-cause bugs this surfaced
+
+**Direction inversion on retraction.** Aggressor direction was read from the
+instantaneous wrist-closing rate. A punch retracts as fast as it extends, so the
+frame after impact the rate inverts and the victim is labelled the aggressor.
+Across an exchange of blows the assignment oscillates and in-degree becomes
+noise. Fixed with `AggressionTracker`: evidence is integrated with an
+exponential decay (1.5 s half-life) so a burst of strikes outweighs the
+retraction that necessarily follows each one, while roles can still genuinely
+reverse when a victim fights back. The accumulator is **bias-corrected** — a
+zero-initialized EMA needs many samples to clear the deadband, and at 15 fps a
+whole punch would land first.
+
+**Mutual strikes were being discarded.** `DyadExtractor` computed
+`predict_strike(a, b) or predict_strike(b, a)`, so when both people were
+striking, only the lower track id was ever recorded as aggressor. `DyadState`
+now carries `strike_ab` and `strike_ba` separately; simultaneous strikes cancel
+to "no aggressor", which is the correct reading of a scuffle.
+
+---
+
+## D11 — Training data is stored as skeletons; source video is discarded
+**Status:** active · **Date:** 2026-07-28
+
+We classify joint trajectories, never pixels (D2), so the pipeline for any
+scraped or third-party footage is: fetch → run pose → store npz → **delete the
+video**. Better on three axes simultaneously:
+
+- **Legal.** Deriving statistics from footage is far more defensible than
+  holding and redistributing a corpus of other people's video. The law is
+  unsettled and jurisdiction-dependent — needs review before commercial ship.
+- **Privacy.** A skeleton is not biometrically identifying the way a face is. We
+  retain no imagery of people who never consented to be in a training set, which
+  is also the posture DPDP compliance wants.
+- **Storage.** ~1000× smaller. Hours become megabytes.
+
+**Reverses if:** we ever need appearance features (clothing, weapons, objects),
+which would be a fundamental change to D1/D2 and should be treated as such.
+
+---
+
+## D12 — Minimum usable subject size is 25 px torso
+**Status:** active · **Date:** 2026-07-28 · **Measured**
+
+`MIN_TORSO_PX` was originally 12.0, chosen by guesswork. Benchmarked keypoint
+localization error against a full-resolution reference across a downscale sweep,
+expressed in torso-lengths, against the 0.6 TL a wrist covers between frames
+during a 9 TL/s punch at 15 fps:
+
+| torso px | kp error (TL) | punch SNR |
+|---|---|---|
+| 106 | 0.011 | 56 |
+| 71 | 0.012 | 52 |
+| 53 | 0.022 | 27 |
+| 36 | 0.031 | 19 |
+| 18 | 0.061 | 10 |
+
+Detection survives to ~18 px; *precision* degrades sharply below ~25 px, where
+jitter starts consuming the signal the strike predictor reads.
+
+- `MIN_TORSO_PX = 24.0` — reject below this
+- `GOOD_TORSO_PX = 48.0` — full confidence above this; between the two, admit
+  but flag degraded and require a longer confirmation window rather than
+  discarding a distant fight outright
+
+Doubles as the triage filter for candidate scraped footage: no point spending
+pose compute on wide-angle shots where nobody clears 25 px.
+
+**Reverses if:** we move to a higher-resolution pose backend (RTMO, or YOLO at
+imgsz=1280 with tiling), which would shift these numbers and should be
+re-measured rather than assumed.
+
+---
+
+## D10 — Deferred from MVP
+**Status:** active · **Date:** 2026-07-27 · **Per user, 2026-07-27**
+
+Cut: bystander crowd broadcast, PostGIS responder registry, cloud control plane,
+hardware deterrence (strobe/siren), SMS/DLT integration. Guard-only alerting,
+and even that comes after the detection engine meets its gates.
+
+The product is the **detection engine**. A campus or society is a test venue,
+not the product boundary. Deployment concerns stay behind interfaces so they
+never contaminate detection logic.

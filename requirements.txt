@@ -1,0 +1,13 @@
+# Core runtime
+numpy>=2.2.6
+scipy>=1.17.1
+opencv-python>=5.0.0.93
+torch>=2.6.0
+ultralytics>=8.4.106
+
+# Dataset preparation only
+gdown>=6.1.0          # NTU skeleton archives
+bpy>=5.2.0            # FBX motion capture parsing; ~500 MB, skip if not using mocap
+
+# Development
+pytest>=9.1.1
