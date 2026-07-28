@@ -1,8 +1,14 @@
 # Datasets and derived artefacts — never committed.
 # Licences forbid redistribution (see argus/data/ACQUISITION.md), and the
 # working set is ~19 GB. Everything here is reproducible from ACQUISITION.md.
-data/
-runs/
+#
+# Both patterns are anchored with a leading slash. Unanchored `data/` matches a
+# directory named `data` at *any* depth, which silently excluded the entire
+# `argus/data/` source package — the NTU/video/mocap converters and featurizer
+# that `argus/train.py` and five test modules import. A fresh clone could not
+# import the package at all.
+/data/
+/runs/
 runs_*.log
 *.zip
 
