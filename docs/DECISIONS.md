@@ -148,6 +148,52 @@ offline frame-stepping refinement tool exists and has been run.**
 
 ---
 
+## D18 — Fine-tuning on mocap halves benign false-fire, and overfits 23 dyads
+**Status:** active · **Date:** 2026-07-30 · **Measured**
+
+Mixing mocap into a from-scratch run does not work: 2,704 mocap windows cannot
+outvote 113,364 NTU windows whatever the sampling weights, they are simply
+averaged away. Fine-tuning does work. Starting from the NTU checkpoint with the
+encoder **frozen** (12,546 of 129,474 params trainable) and mocap at 40% of each
+batch, the scarce data no longer has to outvote the abundant data -- the encoder
+keeps the relational structure NTU taught it, and mocap only moves the decision
+boundary.
+
+Measured on mocap dyads, split so held-out *dyads* (not views) are unseen:
+
+| split | class | n | before | after |
+|---|---|---|---|---|
+| seen | benign | 56 | 50% fire | **5%** |
+| **held-out** | benign | 24 | 54% fire | **25%** |
+| seen | violent | 48 | 92% | 94% |
+| held-out | violent | 56 | 100% | **100%** |
+
+Per class, the headline case: `idle_pair` -- two people standing still, wrists at
+1.7 TL/s -- went from scoring **0.868 to 0.224**, and from firing 56% of the time
+to 0%. The NTU model had learned *proximity*, because every NTU mutual action
+puts two people close together and ~27% are violent. Mocap supplies what NTU
+structurally cannot: people close together and benign.
+
+Cross-subject NTU metrics also improved: AUC 0.879 -> 0.910, recall @ FPR<=3%
+54.2% -> 59.3%.
+
+**Two honest limits.**
+
+1. **It overfits.** 5% on seen dyads against 25% on held-out is a 5x gap on 23
+   compositions. Real generalisation happened -- held-out benign false-fire
+   halved with no recall cost -- but a large part of the seen-split gain is
+   memorisation.
+2. **25% is not 1%.** G2 remains far from met, and n=24 gives that figure a
+   confidence interval of roughly 11-45%.
+
+Both limits share one fix: more mocap dyads. 23 is too few to learn from and
+hold out simultaneously. This is now the top item in `docs/NEEDS.md`.
+
+**Reverses if:** a larger mocap set fails to narrow the seen/held-out gap, which
+would indicate the composition itself is the limitation rather than its volume.
+
+---
+
 ## D17 — Mocap confirms D16 and supplies the kinematics NTU lacks
 **Status:** active · **Date:** 2026-07-28 · **Measured**
 
