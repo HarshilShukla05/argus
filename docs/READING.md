@@ -26,7 +26,7 @@ is the entire reason this app exists.
 ## The reading path
 
 ### 1. `docs/DECISIONS.md` — start here (10 min)
-Ten decisions, each with its reasoning and what would reverse it. Nothing else
+Seventeen decisions, each with its reasoning and what would reverse it. Nothing else
 in the codebase makes sense without D1 (dyads, not frames) and D2 (no pixels,
 ever). Read it first even though it's documentation, not code.
 
@@ -108,17 +108,35 @@ refuses to let a model hide missed events by dropping them from the median.
 
 ---
 
+### 9. `argus/core/model.py` — the classifier (~230 lines)
+Dual-head GRU: `p_now` and `p_anticipate`. A GRU rather than a temporal CNN for
+one deployment reason — it streams, so live inference is O(1) per frame instead
+of re-convolving a 24-frame window (0.09 ms vs 3.5 ms for 20 live dyads).
+
+Read `swap_features` first. A dyad (A,B) and (B,A) are the same event, but the
+swap is not a plain permutation: `log_scale_ratio` and `vertical_offset` are
+antisymmetric and must *negate*. Getting that wrong is silent — the model still
+trains, on a corrupted notion of symmetry.
+
+### 10. `argus/core/scene.py` — group violence (~290 lines)
+Dyads decide *whether*; the scene graph decides *how bad* and *who*. In-degree
+(many aggressors, one victim) identifies a mob assault. Note `AggressionTracker`
+and `EngagementTracker` — both exist because reading an instantaneous value was
+wrong where the phenomenon is temporal.
+
+### 11. `argus/core/params.py` — every empirical constant, with provenance
+`MEASURED` / `PHYSICAL` / `ASSERTED`. Ten are currently guesses. Read this before
+changing any threshold.
+
 ## Not yet built
 
-- `argus/core/model.py` — the dual-head temporal classifier ("violence now" +
-  "violence in 3 s"). Next up.
 - `argus/core/engine.py` — the incident state machine and tier escalation.
-- Training loop, ring buffer, alerting shim.
+- Ring buffer for pre-roll clips, alerting shim.
 
 ## Running things
 
 ```bash
-pytest tests/ -q                       # 308 tests, ~4s
+pytest tests/ -q                        # 344 tests, ~5s
 python -m argus.apps.live --features    # watch the pipeline
 python -m argus.apps.capture --help     # record labelled clips
 ```
