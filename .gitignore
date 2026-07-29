@@ -1,9 +1,13 @@
 # Datasets and derived artefacts — never committed.
 # Licences forbid redistribution (see argus/data/ACQUISITION.md), and the
 # working set is ~19 GB. Everything here is reproducible from ACQUISITION.md.
-data/
-runs/
-runs_*.log
+#
+# Leading slashes are load-bearing: an unanchored `data/` matches at ANY depth,
+# which silently excluded the `argus/data/` package — 4,509 lines of the dataset
+# pipeline — from the initial commit.
+/data/
+/runs/
+/runs_*.log
 *.zip
 
 # Model weights and checkpoints
