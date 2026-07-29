@@ -32,9 +32,16 @@ python3 -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install -q \
   numpy scipy opencv-python-headless ultralytics gdown pytest
 
+mkdir -p "$WORK/ultralytics-config"
+chmod 777 "$WORK/ultralytics-config"
+
 cat > /etc/profile.d/argus.sh <<'PROFILE'
 export ARGUS_HOME=/opt/argus
 export PATH="$ARGUS_HOME/venv/bin:$PATH"
+# Ultralytics writes settings and downloads weights to a config dir. Without
+# this it finds ~/.config unwritable, silently falls back to /tmp, and loses
+# both settings and any cached weights on every reboot.
+export YOLO_CONFIG_DIR="$ARGUS_HOME/ultralytics-config"
 cd "$ARGUS_HOME" 2>/dev/null || true
 PROFILE
 chmod +x /etc/profile.d/argus.sh
