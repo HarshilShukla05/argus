@@ -53,6 +53,7 @@ class WindowSet:
     clip_id: str
     action: str
     label: int
+    source: str = "unknown"
 
 
 def _motion_energy(xy: np.ndarray, t: np.ndarray) -> np.ndarray:
@@ -141,6 +142,7 @@ def clip_to_windows(
     action: str,
     clip_id: str,
     *,
+    source: str = "unknown",
     window: int = WINDOW_FRAMES,
     stride: int = 6,
     target_fps: float = DEFAULT_TARGET_FPS,
@@ -199,4 +201,5 @@ def clip_to_windows(
         clip_id=clip_id,
         action=action,
         label=label,
+        source=source,
     )

@@ -81,9 +81,25 @@ def parse_subject(name: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def build_dataset(clip_dir: Path, limit: int | None = None, stride: int = 6):
-    """Featurize every clip, grouped by cross-subject split."""
-    files = sorted(clip_dir.glob("*.npz"))
+def mocap_split(name: str) -> str:
+    """Hold out whole mocap *dyads*, never individual camera views.
+
+    Each dyad is rendered from several angles. Splitting per clip would put
+    eight views of one composition on both sides of the split and report
+    memorisation as generalisation -- the same leak the cross-subject rule
+    prevents for NTU.
+    """
+    dyad = name.rsplit("_v", 1)[0]
+    return "test" if sum(map(ord, dyad)) % 3 == 0 else "train"
+
+
+def build_dataset(
+    clip_dirs: list[Path], limit: int | None = None, stride: int = 6
+):
+    """Featurize clips from one or more sources, split without leakage."""
+    files: list[Path] = []
+    for d in clip_dirs:
+        files.extend(sorted(d.glob("*.npz")))
     if limit:
         rng = np.random.default_rng(0)
         files = [files[i] for i in rng.permutation(len(files))[:limit]]
@@ -98,17 +114,27 @@ def build_dataset(clip_dir: Path, limit: int | None = None, stride: int = 6):
     for i, f in enumerate(files):
         subj = parse_subject(f.name)
         if subj is None:
-            skipped += 1
-            continue
+            # No subject id means a non-NTU source, currently mocap, which is
+            # split by dyad instead.
+            if "_v" not in f.stem:
+                skipped += 1
+                continue
         d = np.load(f, allow_pickle=True)
+        source = str(d["source"]) if "source" in d else "unknown"
         w = clip_to_windows(
             d["xy"], d["conf"], d["t"], int(d["label"]), str(d["action"]), f.stem,
-            stride=stride,
+            stride=stride, source=source,
         )
         if w is None:
             skipped += 1
             continue
-        out["train" if subj in NTU60_TRAIN_SUBJECTS else "test"].append(w)
+        # Must use the computed `train_ids`, not the raw NTU-60 constant: on
+        # NTU-120 the constant covers only 20 of 106 subjects and dumps the
+        # other 86 into test, giving a test split larger than train.
+        split = (
+            "train" if subj in train_ids else "test"
+        ) if subj is not None else mocap_split(f.stem)
+        out[split].append(w)
         if (i + 1) % 4000 == 0:
             print(f"  featurized {i+1}/{len(files)}  ({time.time()-t0:.0f}s)", flush=True)
 
@@ -124,6 +150,10 @@ def stack(ws: list) -> dict[str, np.ndarray]:
         "tto": np.concatenate([w.time_to_onset for w in ws]),
         "action": np.concatenate([[w.action] * len(w.y_now) for w in ws]),
         "clip": np.concatenate([[w.clip_id] * len(w.y_now) for w in ws]),
+        # Read from the npz `source` field, never inferred from the filename:
+        # NTU view suffixes also contain "_v", so a filename heuristic labelled
+        # all 116k windows "mocap" and silently disabled source balancing.
+        "source": np.concatenate([[w.source] * len(w.y_now) for w in ws]),
     }
 
 
@@ -172,7 +202,13 @@ def evaluate(net: DyadNet, data: dict, device: str, batch: int = 4096) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--clips", default="data/ntu120/clips")
+    ap.add_argument("--clips", nargs="+", default=["data/ntu120/clips"],
+                    help="one or more clip directories")
+    ap.add_argument("--balance-sources", action="store_true",
+                    help="oversample the scarce source; mocap is ~0.2%% of clips "
+                         "by count and is otherwise drowned out entirely")
+    ap.add_argument("--minor-share", type=float, default=0.25,
+                    help="target batch share for the scarce source (default 0.25)")
     ap.add_argument("--out", default="runs/ntu60")
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--batch", type=int, default=256)
@@ -187,7 +223,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     print("[1/3] featurizing clips...", flush=True)
-    split = build_dataset(Path(args.clips), args.limit, args.stride)
+    split = build_dataset([Path(c) for c in args.clips], args.limit, args.stride)
     tr, te = stack(split["train"]), stack(split["test"])
     print(f"  train {tr['x'].shape}  pos {tr['y_now'].mean():.1%}")
     print(f"  test  {te['x'].shape}  pos {te['y_now'].mean():.1%}")
@@ -202,7 +238,37 @@ def main() -> None:
         torch.from_numpy(tr["y_ant"]),
         torch.from_numpy(np.nan_to_num(tr["tto"], posinf=99.0)),
     )
-    dl = DataLoader(ds, batch_size=args.batch, shuffle=True, drop_last=True)
+    if args.balance_sources:
+        # Weight each window by the inverse frequency of its source, so a
+        # handful of mocap dyads carrying the only correct velocity ordering we
+        # have are not swamped by 80k NTU clips that carry an inverted one.
+        src = tr["source"]
+        counts = {s_: int((src == s_).sum()) for s_ in set(src)}
+        print("  source mix: " + "  ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+
+        # Not pure inverse frequency. With ~1.5k mocap windows against ~116k
+        # NTU, equal sampling would make mocap half of every batch -- a ~40x
+        # oversample of 23 compositions, which memorises them rather than
+        # learning from them. A bounded share keeps the correct velocity
+        # ordering present in every batch without letting it dominate.
+        minor = min(counts, key=counts.get) if len(counts) > 1 else None
+        if minor is None:
+            w = np.ones(len(src), dtype=np.float64)
+        else:
+            share = float(np.clip(args.minor_share, 0.01, 0.9))
+            per = {
+                s_: (share if s_ == minor else (1.0 - share) / max(len(counts) - 1, 1)) / counts[s_]
+                for s_ in counts
+            }
+            w = np.array([per[s_] for s_ in src], dtype=np.float64)
+            print(f"  oversampling '{minor}' to {share:.0%} of each batch "
+                  f"({counts[minor]} windows -> ~{share * len(src):.0f} draws/epoch)")
+        sampler = torch.utils.data.WeightedRandomSampler(
+            torch.from_numpy(w), num_samples=len(w), replacement=True
+        )
+        dl = DataLoader(ds, batch_size=args.batch, sampler=sampler, drop_last=True)
+    else:
+        dl = DataLoader(ds, batch_size=args.batch, shuffle=True, drop_last=True)
 
     pos_rate = float(tr["y_now"].mean())
     pos_weight = (1 - pos_rate) / max(pos_rate, 1e-6)

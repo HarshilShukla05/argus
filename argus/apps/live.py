@@ -14,7 +14,7 @@ here than in a confusion matrix.
     python -m argus.apps.live --source rtsp://...  # camera
     python -m argus.apps.live --features           # numeric feature panel
 
-Keys: q quit · f toggle feature panel · s toggle skeletons · SPACE pause
+Keys: q quit · f feature panel · s skeletons · SPACE pause · [ / ] threshold
 """
 
 from __future__ import annotations
@@ -135,6 +135,53 @@ TIER_STYLE = {
 }
 
 
+class ModelScorer:
+    """Scores dyads with a trained `DyadNet`, buffering one window per pair.
+
+    Buffers whole windows rather than carrying GRU hidden state per dyad. The
+    streaming path is ~40x cheaper per frame, but a mismanaged hidden state on a
+    track that flickers in and out corrupts scores silently, and in a live demo
+    correctness is worth more than the few milliseconds.
+    """
+
+    def __init__(self, path: str) -> None:
+        import torch
+
+        from argus.core.model import DyadNet
+        from argus.core.schema import WINDOW_FRAMES
+
+        self.torch = torch
+        self.window = WINDOW_FRAMES
+        ck = torch.load(path, map_location="cpu", weights_only=False)
+        self.net = DyadNet()
+        self.net.load_state_dict(ck["model"])
+        self.net.eval()
+        self.threshold = float(ck.get("eval", {}).get("threshold", 0.5))
+        self.buffers: dict[tuple[int, int], deque] = {}
+
+    def score(self, dyads: dict) -> dict[tuple[int, int], float]:
+        out: dict[tuple[int, int], float] = {}
+        batch: list[np.ndarray] = []
+        keys: list[tuple[int, int]] = []
+        for key, d in dyads.items():
+            buf = self.buffers.setdefault(key, deque(maxlen=self.window))
+            buf.append(d.features)
+            if len(buf) == self.window:
+                batch.append(np.stack(buf))
+                keys.append(key)
+            else:
+                out[key] = 0.0          # not enough history yet
+        if batch:
+            x = self.torch.from_numpy(np.stack(batch).astype(np.float32))
+            with self.torch.no_grad():
+                p = self.net(x, symmetrize=True).p_now.numpy()
+            out.update(dict(zip(keys, p.tolist())))
+
+        for stale in [k for k in self.buffers if k not in dyads]:
+            del self.buffers[stale]
+        return out
+
+
 def draw_scene(img: np.ndarray, v: SceneVerdict, reasons: list[str]) -> None:
     """Tier banner, pattern, and the reasons behind the current verdict."""
     col, name = TIER_STYLE[v.tier]
@@ -215,6 +262,11 @@ def main() -> None:
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--device", default=None)
     ap.add_argument("--features", action="store_true", help="start with the feature panel on")
+    ap.add_argument("--model", default=None,
+                    help="trained checkpoint, e.g. runs/ntu120/dyadnet.pt. "
+                         "Without it, scoring falls back to the physics heuristic.")
+    ap.add_argument("--threshold", type=float, default=None,
+                    help="override the checkpoint's operating threshold")
     ap.add_argument("--demo", choices=sorted(SCENARIOS), help="synthetic scenario, no camera")
     ap.add_argument("--loop", action="store_true", help="repeat the demo scenario")
     args = ap.parse_args()
@@ -232,9 +284,20 @@ def main() -> None:
 
     pose = YoloPose(weights=args.weights, imgsz=args.imgsz, device=args.device)
     store, extractor = TrackStore(), DyadExtractor()
-    aggregator = SceneAggregator()
+    scorer = ModelScorer(args.model) if args.model else None
+    thr = args.threshold if args.threshold is not None else (
+        scorer.threshold if scorer else 0.60
+    )
+    aggregator = SceneAggregator(active_threshold=thr, confirm_threshold=thr)
     print(f"[argus] device={pose.device}  source={args.source}")
-    print("[argus] scoring: physics heuristic (no trained model yet)")
+    if scorer:
+        print(f"[argus] scoring: trained model {args.model}  threshold {thr:.3f}")
+        print("[argus] NOTE: this model was trained on NTU only. Measured on real"
+              " motion capture it false-fires on 51% of benign pairs -- expect"
+              " alerts on people simply standing close. Raise the threshold with"
+              " [ and ] to see the ranking rather than the decision.")
+    else:
+        print("[argus] scoring: physics heuristic (pass --model for the trained net)")
 
     show_features, show_skel, paused = args.features, True, False
     latencies: deque[float] = deque(maxlen=60)
@@ -250,9 +313,11 @@ def main() -> None:
             latencies.append((time.perf_counter() - t0) * 1000.0)
 
             evidence = {k: score_dyad(d) for k, d in dyads.items()}
-            verdict = aggregator.aggregate(
-                dyads, {k: e.score for k, e in evidence.items()}, states, frame.t
+            scores = (
+                scorer.score(dyads) if scorer
+                else {k: e.score for k, e in evidence.items()}
             )
+            verdict = aggregator.aggregate(dyads, scores, states, frame.t)
 
             img = raw.bgr.copy()
             if show_skel:
@@ -271,8 +336,9 @@ def main() -> None:
             draw_scene(img, verdict, top.reasons if top else [])
 
             ms = float(np.median(latencies)) if latencies else 0.0
-            hud = (f"{ms:5.1f} ms ({1000/max(ms,1e-3):4.1f} fps cap)  "
-                   f"people {len(states)}  dyads {len(dyads)}  strikes {strike_count}")
+            top = max(scores.values(), default=0.0)
+            hud = (f"{ms:5.1f} ms  people {len(states)}  dyads {len(dyads)}  "
+                   f"strikes {strike_count}  p={top:.2f} thr={aggregator.active_threshold:.2f}")
             cv2.rectangle(img, (0, 0), (img.shape[1], 30), (20, 20, 20), -1)
             cv2.putText(img, hud, (10, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.55, WHITE, 1, cv2.LINE_AA)
             last = img
@@ -289,6 +355,11 @@ def main() -> None:
             show_skel = not show_skel
         if key == ord(" "):
             paused = not paused
+        if key in (ord("["), ord("]")):
+            step = -0.05 if key == ord("[") else 0.05
+            new = float(np.clip(aggregator.active_threshold + step, 0.05, 0.99))
+            aggregator.active_threshold = aggregator.confirm_threshold = new
+            print(f"[argus] threshold -> {new:.2f}")
 
     src.close()
     cv2.destroyAllWindows()
