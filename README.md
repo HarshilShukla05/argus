@@ -49,6 +49,24 @@ pytest tests/ -q                            # 344 tests
 
 The right entry point for reading the code is **[docs/READING.md](docs/READING.md)**.
 
+## Training from a fresh clone
+
+The datasets are not committed — their licences forbid redistribution and the
+working set is ~19 GB — so acquisition is scripted instead. One command takes a
+clean checkout to a trainable state:
+
+```bash
+python scripts/prepare_ntu.py        # fetch, extract, convert (~1 h, mostly download)
+python -m argus.train                 # cross-subject, ~40 min on an M-series laptop
+```
+
+Every stage is resumable and skips work already done. Add `--clean` to drop the
+~17 GB of archives and raw skeletons once the ~1.2 GB of clips exists; only the
+clips are consumed by training, and the rest regenerates.
+
+Training needs no GPU — `DyadNet` is 129k parameters. A GPU is only worth
+renting for pose extraction over raw video.
+
 ## Where it stands
 
 First trained model, NTU cross-subject, zero parameter tuning:
