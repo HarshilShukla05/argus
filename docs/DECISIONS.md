@@ -451,7 +451,7 @@ never contaminate detection logic.
 
 ---
 
-## D18 — Real CCTV restores the velocity ordering NTU inverted
+## D19 — Real CCTV restores the velocity ordering NTU inverted
 **Status:** active · **Date:** 2026-07-30 · **Measured**
 
 D16 found NTU inverts punch vs. hug wrist speed (lab-acted subjects pull
