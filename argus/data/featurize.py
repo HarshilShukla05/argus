@@ -33,13 +33,41 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from argus.core.dyad import DyadExtractor, N_DYAD_FEATURES
+from argus.core.dyad import (
+    DyadExtractor, N_DYAD_FEATURES, RELATIONAL_FEATURE_NAMES,
+)
 from argus.core.normalize import TrackStore
-from argus.core.schema import HIPS, NUM_KP, SHOULDERS, Person, WINDOW_FRAMES
+from argus.core.schema import (
+    DYAD_MAX_DIST_TL, HIPS, NUM_KP, SHOULDERS, Person, WINDOW_FRAMES,
+)
 
 #: NTU records at 30 fps; deployment runs the temporal model at 15. Training on
 #: 30 fps windows would teach the model a frame rate it will never see.
 DEFAULT_TARGET_FPS = 15.0
+
+
+def _absent_dyad_features() -> np.ndarray:
+    """Feature vector meaning "no pair is interacting in this frame".
+
+    A zero vector is the wrong encoding, and was actively harmful. Every
+    distance in the relational block is in torso-lengths, so zero reads as
+    *bodies touching, wrist at head* -- the most alarming state the model can
+    see. Frames where a pair drifts beyond the prune distance were therefore
+    encoded as maximum threat, which is precisely how composed negatives placed
+    2-4 torso-lengths apart came to look like strikes.
+
+    Absence is encoded instead as "far apart, nothing moving": distances pinned
+    at the prune threshold, every rate and velocity zero.
+    """
+    v = np.zeros(N_DYAD_FEATURES, np.float32)
+    for i, name in enumerate(RELATIONAL_FEATURE_NAMES):
+        if name == "dist" or ("_to_" in name and not name.endswith("_rate")):
+            v[i] = DYAD_MAX_DIST_TL
+    return v
+
+
+#: Constant; computed once.
+ABSENT_DYAD = _absent_dyad_features()
 
 
 @dataclass(slots=True)
@@ -174,7 +202,7 @@ def clip_to_windows(
             # spurious third detection cannot displace the real interaction.
             feats.append(min(dyads.values(), key=lambda d: d.features[0]).features)
         else:
-            feats.append(np.zeros(N_DYAD_FEATURES, np.float32))
+            feats.append(ABSENT_DYAD.copy())
 
     F = np.stack(feats)
     xs, yn, ya, tto = [], [], [], []
