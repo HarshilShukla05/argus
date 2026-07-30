@@ -209,6 +209,11 @@ def main() -> None:
                          "by count and is otherwise drowned out entirely")
     ap.add_argument("--minor-share", type=float, default=0.25,
                     help="target batch share for the scarce source (default 0.25)")
+    ap.add_argument("--init-from", default=None,
+                    help="start from a trained checkpoint instead of scratch")
+    ap.add_argument("--freeze-encoder", action="store_true",
+                    help="train only the heads; the encoder keeps the relational "
+                         "structure it learned from the larger source")
     ap.add_argument("--out", default="runs/ntu60")
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--batch", type=int, default=256)
@@ -230,7 +235,31 @@ def main() -> None:
     print(f"  train clips {len(set(tr['clip']))}  test clips {len(set(te['clip']))}")
 
     net = DyadNet().to(device)
-    net.norm.fit(torch.from_numpy(tr["x"]))
+
+    if args.init_from:
+        # Fine-tuning, not mixing. The scarce source (mocap, ~2.7k windows)
+        # cannot outvote 113k NTU windows in a from-scratch run whatever the
+        # sampling weights -- it just gets averaged away. Starting from the NTU
+        # model means the encoder already carries the relational structure, and
+        # the scarce data only has to move the decision boundary.
+        ck = torch.load(args.init_from, map_location="cpu", weights_only=False)
+        net.load_state_dict(ck["model"])
+        print(f"  initialised from {args.init_from}")
+        # Normalisation statistics stay as fitted on the original corpus:
+        # refitting them on a tiny, differently-distributed sample would shift
+        # every feature under the pretrained weights.
+    else:
+        net.norm.fit(torch.from_numpy(tr["x"]))
+
+    if args.freeze_encoder:
+        for m_ in (net.proj, net.gru):
+            for prm in m_.parameters():
+                prm.requires_grad = False
+        n_train = sum(p_.numel() for p_ in net.parameters() if p_.requires_grad)
+        n_all = sum(p_.numel() for p_ in net.parameters())
+        print(f"  encoder frozen: training {n_train}/{n_all} params")
+
+    net = net.to(device)
 
     ds = TensorDataset(
         torch.from_numpy(tr["x"]),
@@ -272,7 +301,10 @@ def main() -> None:
 
     pos_rate = float(tr["y_now"].mean())
     pos_weight = (1 - pos_rate) / max(pos_rate, 1e-6)
-    opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
+    opt = torch.optim.AdamW(
+        [p_ for p_ in net.parameters() if p_.requires_grad],
+        lr=args.lr, weight_decay=1e-4,
+    )
     sched = torch.optim.lr_scheduler.OneCycleLR(
         opt, max_lr=args.lr, total_steps=args.epochs * len(dl)
     )
