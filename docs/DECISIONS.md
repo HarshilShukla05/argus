@@ -448,3 +448,90 @@ and even that comes after the detection engine meets its gates.
 The product is the **detection engine**. A campus or society is a test venue,
 not the product boundary. Deployment concerns stay behind interfaces so they
 never contaminate detection logic.
+
+---
+
+## D18 — Real CCTV restores the velocity ordering NTU inverted
+**Status:** active · **Date:** 2026-07-30 · **Measured**
+
+D16 found NTU inverts punch vs. hug wrist speed (lab-acted subjects pull
+punches and swing theatrically through hugs). D17 showed mocap has the
+correct ordering. Open question: does *real, unedited CCTV* — noisy pose,
+real occlusion, no lab -- agree with mocap or with NTU?
+
+Measured on 60 UCF-Crime clips (30 Fighting/Assault, 30 Normal; ~1 min/clip,
+capped at 1800 frames, through the production pipeline —
+`argus.core.pose` → `normalize` → `dyad`, not a parallel extractor), sampled
+directly from the public Dropbox source via HTTP Range requests against each
+category zip's central directory, so the ~96 GB whole-dataset archive and the
+~5.8-6.7 GB per-category zips were never downloaded whole (`scripts/ucf_velocity_probe.py`).
+
+**Peak wrist speed, torso-lengths/second:**
+
+| source | violent p50 | violent p90 | violent max | idle/normal p50 | idle/normal max |
+|---|---|---|---|---|---|
+| **UCF-Crime (real CCTV)** | **18.74** | 23.24 | 24.89 | **7.78** | 21.25 |
+| Mocap (D17) | ~13.6* | — | 18.8 | 0.7-2.6 | 2.6 |
+| NTU (D16, inverted) | 7.21 (punch) | 12.81 | — | 8.11 (hug) | 13.55 |
+
+*mocap has only 4 non-idle clips; no p50 was computed in D17, this is the
+median of {7.7, 12.3, 14.9, 18.8}.
+
+**Answer: yes.** Real CCTV restores the correct ordering, decisively — violent
+median (18.74) is 2.4x normal median (7.78), the same direction as mocap and
+the reverse of NTU. This is not a marginal result: it holds across 30
+independently-sampled Assault/Fighting clips against 30 independently-sampled
+Normal clips, not a handful of cherry-picked examples.
+
+**But the tails overlap, and that is expected, not a problem.** Normal's p90
+(16.15) and max (21.25) reach into violent's range — ordinary fast arm motion
+(a wave, a jog, a ball being thrown) can hit high instantaneous wrist speed.
+This is exactly why D1 makes the dyad+temporal-window the unit of inference
+rather than a single-feature threshold: peak wrist speed alone was never
+meant to be sufficient, only necessary. What NTU could not supply is now
+supplied — a real signal in the right direction for the model to combine with
+the relational features that already carry AUC 0.97 (D16).
+
+**Sanity bounds did their job.** 25/90,258 frames (0.03%) exceeded 25 TL/s and
+18 (0.02%) showed a >3x torso-ratio jump (tracker swapping a near/far
+person) — both excluded from the numbers above. Left unfiltered, the reported
+max would have been 66.3 TL/s (violent) and **145.2 TL/s** (normal, i.e. a
+clearly non-human artifact on an supposedly-idle clip) — a direct
+confirmation that occlusion/crowd-driven track-id swaps are a real,
+non-negligible failure mode on real CCTV that any production deployment must
+filter for, not just this probe.
+
+**Viability is marginal, not comfortable.** 12,857/90,258 frames (14.2%)
+yielded a usable dyad — just *under* the ~15% floor this probe was told to
+stop at. Breaking it down: violent clips (inherently two-person) cleared
+14.3% median per-clip dyad yield; Normal clips (mostly single-person activity)
+cleared only **0.2%**, and 17/60 clips overall (28%) had zero dyad frames at
+all. Median detected torso size was 25.1 px against the `MIN_TORSO_PX = 24`
+floor (D12) — half of all individual person-detections don't clear the
+usable-subject bar at all. Pose failed outright (zero people detected, ever)
+on 4/60 clips (6.7%, well under the 30% stop condition). None of this
+contradicts the velocity answer above — wrist speed is a per-person feature,
+computed regardless of whether a dyad formed — but it does mean a full
+extraction will yield far fewer *dyad* training windows per hour of footage
+than the raw hour-count suggests, especially from the Normal split.
+
+**Throughput.** 11.78 frames/sec, single stream, CPU-only (8 vCPU,
+`yolo11n-pose.pt` @ imgsz=640, no GPU — matches this VM's entire budget).
+Projected for the full 74 h target extraction at ~30 fps source video:
+**~188 hours (~7.9 days) single-stream**, or **~24 hours (~1 day) with 8-way
+parallelism across independent files** (not measured directly — an upper-bound
+estimate from embarrassingly-parallel file-level scaling, not a validated
+number).
+
+**Consequence for `docs/DATA_STRATEGY.md` item 1 (UCF-Crime → G6 baseline).**
+The data thesis is right: worth the days of compute. But go in with the
+Normal-split dyad-yield problem already known, budget for it (a much larger
+Normal sample than Fighting/Assault to reach the same dyad-window count), and
+keep the sanity-bound filtering from this probe in the production extractor —
+it caught two real bugs (145 TL/s "idle" and 66 TL/s "violent" artifacts) that
+would otherwise have poisoned training data silently.
+
+**Reverses if:** a larger sample changes the median split materially, or if
+the Normal-split dyad yield turns out to be salvageable with a different
+sampling strategy (e.g. weighting toward UCF-Crime's rarer multi-person Normal
+clips) rather than treated as a fixed cost.
