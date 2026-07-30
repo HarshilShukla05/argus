@@ -268,6 +268,38 @@ def compose_strike_dyad(
     return best[1] if best else None
 
 
+#: Minimum wrist-to-head clearance a *composed negative* must maintain, in
+#: torso-lengths. Calibrated against genuine benign captures, which sit at
+#: 0.50-0.88 TL (CMU native interaction / at-play / idle), versus real strikes
+#: at 0.00-0.09 TL.
+MIN_BENIGN_CLEARANCE_TL = 0.55
+
+
+def limb_clearance(xyz: np.ndarray, scale: float) -> float:
+    """Closest any wrist gets to the other person's head, in torso-lengths.
+
+    A composed "negative" must be verified, not assumed. Placing a bystander to
+    one side of an actor is not enough: the actor walks and turns, and a wide
+    swing reaches across. Measured on the first attempt at object-directed
+    negatives, `kick_object` and `push_object` both reached **0.00 TL** with a
+    wrist closing at 8.9 TL/s -- geometrically a strike, labelled benign. Training
+    on that teaches the model that a fist arriving at a head is harmless.
+    """
+    a, b = xyz[:, 0], xyz[:, 1]
+    best = np.inf
+    for src, dst in ((a, b), (b, a)):
+        head = dst[:, KP.NOSE]
+        bad = ~np.isfinite(head).all(-1)
+        if bad.all():
+            continue
+        for w in (KP.L_WRIST, KP.R_WRIST):
+            d = np.linalg.norm(src[:, w] - head, axis=-1) / scale
+            d = d[np.isfinite(d) & ~bad]
+            if len(d):
+                best = min(best, float(d.min()))
+    return best
+
+
 def compose_benign_dyad(
     a: MocapClip,
     b: MocapClip,
@@ -298,8 +330,15 @@ def compose_benign_dyad(
         anchor_to=target + (b_xyz[0, KP.L_HIP] - mid_hip(b_xyz[0])),
         face_toward=origin,
     )
+    stacked = np.stack([a_xyz, placed], axis=1).astype(np.float32)
+
+    # Verify, do not assume. A pair placed at a benign distance can still have a
+    # wrist swing into the other's head once both animations play out.
+    if limb_clearance(stacked, scale) < MIN_BENIGN_CLEARANCE_TL:
+        return None
+
     return Dyad(
-        xyz=np.stack([a_xyz, placed], axis=1).astype(np.float32),
+        xyz=stacked,
         t=a.t[:n].copy(),
         action=action or f"{a.action}_pair",
         label=0,
