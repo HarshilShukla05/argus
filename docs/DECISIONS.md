@@ -470,7 +470,7 @@ category zip's central directory, so the ~96 GB whole-dataset archive and the
 
 | source | violent p50 | violent p90 | violent max | idle/normal p50 | idle/normal max |
 |---|---|---|---|---|---|
-| **UCF-Crime (real CCTV)** | **18.74** | 23.24 | 24.89 | **7.78** | 21.25 |
+| **UCF-Crime (real CCTV)** | **18.74** | 23.24 | 24.89 | **8.23** | 21.25 |
 | Mocap (D17) | ~13.6* | — | 18.8 | 0.7-2.6 | 2.6 |
 | NTU (D16, inverted) | 7.21 (punch) | 12.81 | — | 8.11 (hug) | 13.55 |
 
@@ -478,7 +478,7 @@ category zip's central directory, so the ~96 GB whole-dataset archive and the
 median of {7.7, 12.3, 14.9, 18.8}.
 
 **Answer: yes.** Real CCTV restores the correct ordering, decisively — violent
-median (18.74) is 2.4x normal median (7.78), the same direction as mocap and
+median (18.74) is 2.3x normal median (8.23), the same direction as mocap and
 the reverse of NTU. This is not a marginal result: it holds across 30
 independently-sampled Assault/Fighting clips against 30 independently-sampled
 Normal clips, not a handful of cherry-picked examples.
@@ -491,6 +491,24 @@ rather than a single-feature threshold: peak wrist speed alone was never
 meant to be sufficient, only necessary. What NTU could not supply is now
 supplied — a real signal in the right direction for the model to combine with
 the relational features that already carry AUC 0.97 (D16).
+
+**Correction (review, 2026-07-30).** The normal-split figures originally read
+p50 7.78 / p90 16.15, computed with the 4 pose-failed clips included at
+`peak_wrist_tl = 0.0`. A failed clip scores zero because nothing could be
+measured, not because the subject moved slowly, so counting it as an observation
+is censoring treated as data -- and it drags the normal median down, widening the
+gap in the direction that favours the conclusion. All 4 failures fell in the
+normal split, so the bias was entirely one-directional. Excluding them gives
+p50 **8.23** / p90 **17.18**, a ratio of **2.3x** rather than 2.4x.
+
+The finding is unchanged: the ordering is still decisively correct and still the
+reverse of NTU. Only the margin was overstated.
+
+Note the *opposite* judgement applies to the dyad-yield figure: 14.2% correctly
+includes the failed clips, because a clip where pose failed genuinely yielded no
+dyads. Excluding them would give a flattering 15.3% that no deployment would
+see. Censoring and zero are different things, and which one applies depends on
+whether the quantity is a measurement or a count.
 
 **Sanity bounds did their job.** 25/90,258 frames (0.03%) exceeded 25 TL/s and
 18 (0.02%) showed a >3x torso-ratio jump (tracker swapping a near/far
