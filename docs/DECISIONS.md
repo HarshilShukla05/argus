@@ -451,6 +451,54 @@ never contaminate detection logic.
 
 ---
 
+## D20 — Corrected baseline: every prior number was computed against a bug
+**Status:** active · **Date:** 2026-07-31 · **Measured** · **Supersedes the metrics in D16 and D18**
+
+`featurize.py` encoded frames containing no dyad as a zero vector. Every distance
+in the relational block is in torso-lengths, so zero read as *bodies touching,
+wrist at head* -- the most alarming state the model can represent. "Nothing is
+happening" was training signal for imminent violence, in every run to date.
+
+Retrained from scratch with that fixed and with the mocap set expanded from 23 to
+106 dyads (CMU: 48 native matched two-person captures plus object-directed
+negatives). Configuration deliberately identical to the earlier runs -- 25 epochs,
+stride 4, same source balancing -- so the difference is attributable to the fix
+and the data rather than to a changed recipe.
+
+| metric | D16 (NTU only) | D18 (fine-tune) | **corrected** |
+|---|---|---|---|
+| AUC, cross-subject | 0.879 | 0.910 | **0.925** |
+| Recall @ FPR<=3% | 54.2% | 59.3% | **69.7%** |
+| `high_five` fire rate | 25.4% | 27.2% | **13.8%** |
+
+On mocap dyads, both models scored against the same expanded set so neither has
+an advantage:
+
+| held-out dyads | D18 | **corrected** |
+|---|---|---|
+| benign false-fire | 45% | **13%** |
+| violent recall | 91% | 85% |
+
+Benign false-fire fell 3.5x on unseen dyads for a 6-point recall cost, and the
+memorisation gap narrowed from 36/45 (seen/held-out) to 0/13. Oversampling
+pressure also dropped: 5,370 mocap windows now need only 5.5x oversampling to
+reach a 25% batch share, against 17x in D18.
+
+**G2 is still failed on all 22 classes.** 13.8% on `high_five` is fourteen times
+the <=1% target. This is progress, not arrival.
+
+**Read the small denominators carefully.** The worst rows -- `squared_up` 5/16,
+`kick_object` 4/14, `push_object` 1/4, `shadow_boxing_pair` 1/8 -- are held-out
+mocap dyads. `push_object` at "25%" is one clip of four, a 95% interval of
+roughly 1-70%. They top the table because they are now *in* the test split at
+all, not because they are the worst failures. The NTU rows (n = 448-1,484) carry
+the trustworthy signal.
+
+**Reverses if:** nothing. This is the first uncontaminated measurement and is the
+baseline all future runs compare against.
+
+---
+
 ## D19 — Real CCTV restores the velocity ordering NTU inverted
 **Status:** active · **Date:** 2026-07-30 · **Measured**
 
