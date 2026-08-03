@@ -451,6 +451,100 @@ never contaminate detection logic.
 
 ---
 
+## D20 — Corrected baseline: every prior number was computed against a bug
+**Status:** active · **Date:** 2026-07-31 · **Measured** · **Supersedes the metrics in D16 and D18**
+**Revised 2026-08-03 after review — see "Corrections" below.**
+
+`featurize.py` encoded frames containing no dyad as a zero vector. Every distance
+in the relational block is in torso-lengths, so zero read as *bodies touching,
+wrist at head* -- the most alarming state the model can represent. "Nothing is
+happening" was training signal for imminent violence, in every run to date.
+
+Retrained from scratch with that fixed and with the mocap set expanded from 23 to
+**91** dyads (68 from CMU: 36 native matched two-person captures, 11 composed
+strikes, 21 object-directed and squared-up negatives).
+
+| metric | D16 (NTU only) | D18 (fine-tune) | **corrected** |
+|---|---|---|---|
+| AUC, cross-subject | 0.879 | 0.910 | **0.925** |
+| Recall @ FPR<=3% | 54.2% | 59.3% | **69.7%** |
+| `high_five` fire rate | 25.4% | 27.2% | **13.8%** |
+
+The **D16 comparison is clean** -- D16 used no mocap at all, so the improvement is
+attributable to the fix plus the data. The **D18 comparison is confounded**: D18
+was trained with `--minor-share 0.4` and this run used the 0.25 default, so the
+source-balancing recipe differs and the delta cannot be cleanly attributed.
+
+### Benign false-fire on held-out mocap dyads
+
+| held-out (unseen dyads) | D18 | **corrected** |
+|---|---|---|
+| benign false-fire rate | 45.5% | **12.7%** |
+| seen-dyad benign rate | 36.2% | **0.0%** |
+
+A 3.6x reduction on dyads the model has never seen, and the memorisation gap
+narrowed from 36.2/45.5 to 0.0/12.7 (seen % / held-out %).
+
+**No recall trade-off is claimed.** An earlier version of this entry reported
+"91% -> 85%, a 6-point recall cost". That does not survive scrutiny: the sign
+depends on an arbitrary evaluation choice. Measured on the same held-out dyads,
+violent recall is 91.2% -> 85.0% at eval stride 6, 91.2% -> **95.0%** at stride 4
+(which is what the model was trained at), and 100% -> 100% per-dyad. The
+defensible readings show no cost; the one that showed a cost used a stride that
+did not match training.
+
+### G2 status
+
+**24 of 26 hard-negative classes fail.** Two pass: `at_play` and `idle_pair`,
+both at 0.0%. Of the 18 classes with adequate sample size (>=381 clips, per D7's
+Wilson bound), **18/18 fail**.
+
+The worst adequately-sampled failures are **not** the ones previously headlined:
+
+| class | fired/clips | rate |
+|---|---|---|
+| `take_photo` | 117/524 | 22.3% |
+| `grab_stuff` | 107/536 | 20.0% |
+| `touch_pocket` | 132/868 | 15.2% |
+| `high_five` | 64/464 | 13.8% |
+
+`high_five` was headlined in earlier entries because it was the running narrative,
+not because it is the worst. `take_photo` and `grab_stuff` -- both people reaching
+toward another person without violence -- are worse and had gone unmentioned.
+
+**Small-denominator rows are not evidence.** `squared_up` 5/16, `kick_object`
+4/14, `push_object` 1/4 and `shadow_boxing_pair` 1/8 are held-out mocap dyads;
+`push_object` at "25%" is one clip of four, a 95% interval of roughly 1-70%. They
+top the raw ranking only because they are now in the test split at all. Note also
+that `shadow_boxing_pair` at 12.5% is *below* `high_five` and several
+adequately-sampled classes, so it does not belong in a "worst" list.
+
+`step_on_foot` (55/212, 25.9%) sits between the two groups -- n is small for the
+<=1% bar but far from noise, and it is a real failure that deserves attention.
+
+### Corrections applied after review (2026-08-03)
+
+A Sonnet review of this entry found five substantive errors, all confirmed:
+
+1. The "6-point recall cost" was methodology-dependent and flipped sign with eval
+   stride. Removed.
+2. "All 22 classes fail" -- there are 26 classes and 2 of them pass.
+3. "23 -> 106 dyads, 48 native" -- actually 23 -> 91, with 36 native. The
+   original figures were lifted from a commit message describing *intended*
+   output, before FK validation and 2D-clearance filtering dropped some.
+4. The "worst rows" caveat omitted `take_photo` and `grab_stuff`, both worse than
+   the headlined class with ample n.
+5. "Same source balancing" was false: `--minor-share` was 0.4 for D18 and 0.25
+   here.
+
+The headline table (AUC, recall, high_five) reproduced exactly and stands.
+
+**Reverses if:** nothing. This is the first uncontaminated measurement and is the
+baseline all future runs compare against -- which is precisely why the errors
+above mattered enough to fix rather than footnote.
+
+---
+
 ## D19 — Real CCTV restores the velocity ordering NTU inverted
 **Status:** active · **Date:** 2026-07-30 · **Measured**
 
