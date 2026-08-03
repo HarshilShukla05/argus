@@ -94,9 +94,22 @@ def mocap_split(name: str) -> str:
 
 
 def build_dataset(
-    clip_dirs: list[Path], limit: int | None = None, stride: int = 6
+    clip_dirs: list[Path], limit: int | None = None, stride: int = 6,
+    roll_aug: int = 0, roll_max_deg: float = 12.0,
 ):
-    """Featurize clips from one or more sources, split without leakage."""
+    """Featurize clips from one or more sources, split without leakage.
+
+    Args:
+        roll_aug: Extra camera-roll copies to add per *training* clip. Measured
+            motivation: G2 failures are a generalisation gap, not a feature gap
+            -- high-five false-fire is 2.7% on training subjects against 12.7%
+            on unseen ones, while the median high-five scores 0.000 in both.
+            The features carry the information; the model fails to apply it to
+            unfamiliar viewpoints and people.
+        roll_max_deg: Roll range. Kept modest because real CCTV is mounted
+            roughly level; a 45-degree roll would be augmentation into a
+            distribution no camera produces.
+    """
     files: list[Path] = []
     for d in clip_dirs:
         files.extend(sorted(d.glob("*.npz")))
@@ -110,6 +123,7 @@ def build_dataset(
 
     out = {"train": [], "test": []}
     skipped = 0
+    rng_aug = np.random.default_rng(1234)
     t0 = time.time()
     for i, f in enumerate(files):
         subj = parse_subject(f.name)
@@ -135,6 +149,18 @@ def build_dataset(
             "train" if subj in train_ids else "test"
         ) if subj is not None else mocap_split(f.stem)
         out[split].append(w)
+
+        # Augment training clips only. Rolling the test set would measure the
+        # model on views it will not face and quietly inflate the numbers.
+        if split == "train" and roll_aug:
+            for k in range(roll_aug):
+                deg = float(rng_aug.uniform(-roll_max_deg, roll_max_deg))
+                wa = clip_to_windows(
+                    d["xy"], d["conf"], d["t"], int(d["label"]), str(d["action"]),
+                    f"{f.stem}#roll{k}", stride=stride, source=source, roll_deg=deg,
+                )
+                if wa is not None:
+                    out["train"].append(wa)
         if (i + 1) % 4000 == 0:
             print(f"  featurized {i+1}/{len(files)}  ({time.time()-t0:.0f}s)", flush=True)
 
@@ -209,6 +235,8 @@ def main() -> None:
                          "by count and is otherwise drowned out entirely")
     ap.add_argument("--minor-share", type=float, default=0.25,
                     help="target batch share for the scarce source (default 0.25)")
+    ap.add_argument("--roll-aug", type=int, default=0,
+                    help="extra camera-roll copies per training clip (train only)")
     ap.add_argument("--init-from", default=None,
                     help="start from a trained checkpoint instead of scratch")
     ap.add_argument("--freeze-encoder", action="store_true",
@@ -228,7 +256,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     print("[1/3] featurizing clips...", flush=True)
-    split = build_dataset([Path(c) for c in args.clips], args.limit, args.stride)
+    split = build_dataset([Path(c) for c in args.clips], args.limit, args.stride,
+                          roll_aug=args.roll_aug)
     tr, te = stack(split["train"]), stack(split["test"])
     print(f"  train {tr['x'].shape}  pos {tr['y_now'].mean():.1%}")
     print(f"  test  {te['x'].shape}  pos {te['y_now'].mean():.1%}")
