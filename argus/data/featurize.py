@@ -175,6 +175,7 @@ def clip_to_windows(
     stride: int = 6,
     target_fps: float = DEFAULT_TARGET_FPS,
     anticipate_horizon_s: float = 3.0,
+    roll_deg: float = 0.0,
 ) -> WindowSet | None:
     """Turn one clip into labelled dyad windows.
 
@@ -183,10 +184,33 @@ def clip_to_windows(
         label: 1 if the clip's action is violent.
         stride: Frames between window starts. Overlapping windows multiply the
             data but correlate it, so eval must split by *clip*, never window.
+        roll_deg: Rotate the whole scene in the image plane, simulating camera
+            roll. Most features are already translation- and scale-invariant by
+            construction (D2), so jittering those would be a no-op -- but they
+            are *not* rotation-invariant: `vertical_offset` is measured against
+            the image y-axis and `squared_up` from a 2D cross product. Rolling
+            the scene therefore produces a genuinely different view of the same
+            behaviour, which is the one thing measurement showed we are short
+            of: G2 failures are a generalisation gap across viewpoints and
+            people (2.7% on training subjects against 12.7% on unseen ones),
+            not a missing feature.
     """
     src_fps = 1.0 / float(np.median(np.diff(t))) if len(t) > 1 else target_fps
     step = max(1, int(round(src_fps / target_fps)))
     xy, conf, t = xy[::step], conf[::step], t[::step]
+
+    if roll_deg:
+        # Rotate about the scene centroid, not the origin: rotating about (0,0)
+        # would translate the whole scene across the frame as a side effect,
+        # which is a different (and, given scale/translation invariance,
+        # inert) augmentation than the one intended.
+        finite = np.isfinite(xy)
+        if finite.any():
+            centre = np.nanmean(xy[finite.all(-1)], axis=0)
+            th = np.radians(roll_deg)
+            c, s_ = np.cos(th), np.sin(th)
+            rot = np.array([[c, -s_], [s_, c]], np.float32)
+            xy = (xy - centre) @ rot.T + centre
     if len(t) < window + 1:
         return None
 
