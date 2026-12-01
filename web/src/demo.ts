@@ -183,6 +183,27 @@ export async function mount(el: HTMLElement, opts: Options) {
     catchesBox.hidden = false;
     caught++;
   }
+  // The raw camera picture, shown until the first analyzed frame replaces it.
+  function showPreview(source: HTMLVideoElement) {
+    const scale = Math.min(1, 960 / Math.max(source.videoWidth, source.videoHeight));
+    const width = Math.max(1, Math.round(source.videoWidth * scale));
+    const height = Math.max(1, Math.round(source.videoHeight * scale));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(source, 0, 0, width, height);
+    const label = "Camera on · loading the pose model";
+    ctx.font = `600 ${Math.max(12, Math.round(15 * width / 960))}px monospace`;
+    const pad = 8;
+    ctx.fillStyle = colors.bg;
+    ctx.fillRect(pad, pad, ctx.measureText(label).width + 2 * pad, 26);
+    ctx.fillStyle = colors.yellow;
+    ctx.fillText(label, 2 * pad, pad + 18);
+    tier.textContent = "Starting";
+    tier.style.color = colors.yellow;
+  }
   function idleCamera() {
     tier.textContent = "Camera off";
     tier.style.color = colors.muted;
@@ -374,7 +395,7 @@ export async function mount(el: HTMLElement, opts: Options) {
   function unmount() {
     active = false;
     stop();
-    video?.stop();
+    video?.dispose();
     engine.close();
     if (priorTabIndex === null && el.getAttribute("tabindex") === "-1") el.removeAttribute("tabindex");
     host.remove();
@@ -390,8 +411,13 @@ export async function mount(el: HTMLElement, opts: Options) {
     video = new VideoAnalysis(engine, manifest, report, (update, image) => {
       display(update.frame, image);
       showScoreHistory(update);
-    }, () => { liveControl.textContent = cameraOnly ? "Stop camera" : "Back to scenarios"; });
+    }, () => { liveControl.textContent = cameraOnly ? "Stop camera" : "Back to scenarios"; }, showPreview);
     if (cameraOnly) {
+      // Load the pose model now, while the visitor reads, instead of after Turn on camera.
+      void video.prepare().then(
+        (backend) => { if (active && liveControl.hidden) report(`Ready (${backend} pose). Turn on your camera to start.`); },
+        () => {},
+      );
       q(".controls").hidden = true;
       q(".file-label").hidden = true;
       q(".privacy").hidden = false;

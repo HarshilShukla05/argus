@@ -10,6 +10,27 @@ let session: any;
 let backend: "WASM" | "WebGPU";
 let weights: Uint8Array;
 
+// A GPU driver can accept a graph and then never finish it. Every WebGPU step has a deadline;
+// past it, the worker drops to WASM, which is slower but runs everywhere.
+const GPU_START_MS = 20000;
+const GPU_FRAME_MS = 8000;
+function deadline<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} did not finish in ${ms / 1000} s`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+async function selfTest() {
+  const input = new ort.Tensor("int32", new Int32Array(256 * 256 * 3), [1, 256, 256, 3]);
+  try {
+    const out = await session.run({ [session.inputNames[0]]: input });
+    out[session.outputNames[0]].dispose?.();
+  } finally {
+    input.dispose();
+  }
+}
+
 async function init(manifest: Manifest) {
   const url = new URL("movenet.onnx", dir);
   const response = await fetch(url);
@@ -28,11 +49,17 @@ async function init(manifest: Manifest) {
   self.postMessage({ progress: "Starting the pose runtime…" });
   if ("gpu" in navigator) {
     try {
-      const adapter = await (navigator as any).gpu.requestAdapter();
-      if (adapter && !adapter.info?.isFallbackAdapter) await open(true);
+      const adapter = await deadline((navigator as any).gpu.requestAdapter(), 5000, "The GPU request");
+      if (adapter && !adapter.info?.isFallbackAdapter) {
+        self.postMessage({ progress: "Testing the GPU…" });
+        await deadline(open(true), GPU_START_MS, "Starting the GPU pose model");
+        await deadline(selfTest(), GPU_START_MS, "The first GPU pose frame");
+      }
     } catch (error) {
-      console.warn("MoveNet could not initialize WebGPU", error);
+      console.warn("MoveNet could not use WebGPU; using WASM", error);
       // A browser can expose WebGPU while its driver cannot run a particular graph.
+      // Do not await: a stalled GPU session may never answer a release either.
+      session?.release?.().catch(() => {});
       session = undefined;
     }
   }
@@ -84,11 +111,11 @@ async function infer(data: { bitmap: ImageBitmap; time: number }) {
   }
   let out;
   try {
-    out = await predict();
+    out = backend === "WebGPU" ? await deadline(predict(), GPU_FRAME_MS, "A GPU pose frame") : await predict();
   } catch (error) {
     if (backend !== "WebGPU") throw error;
     console.warn("MoveNet switched to the WASM backend", error);
-    await session.release().catch(() => {});
+    session.release().catch(() => {});
     await open(false);
     out = await predict();
   }
