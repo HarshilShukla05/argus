@@ -72,6 +72,7 @@ export async function mount(el: HTMLElement, opts: Options) {
               <div class="readout"><strong class="tier"></strong><span class="clock"></span></div>
               <canvas class="view" role="img" aria-label="Tracked skeletons, pair links and geometric forecasts"></canvas>
               <p class="reason"></p>
+              <p class="recent" hidden></p>
               <canvas class="chart" role="img" aria-label="Pair heuristic scores over the previous ten seconds" width="960" height="80" hidden></canvas>
               <p class="chart-summary" hidden></p><ul class="chart-legend" hidden aria-label="Visible pair scores"></ul>
             </div>
@@ -132,6 +133,7 @@ export async function mount(el: HTMLElement, opts: Options) {
   let video: VideoAnalysis | undefined;
   const chart = q<HTMLCanvasElement>(".chart");
   const summary = q(".chart-summary");
+  const recent = q(".recent");
   const legend = q(".chart-legend");
   const liveTrace: LiveFrame[] = [];
   const liveControl = q<HTMLButtonElement>(".stop-live");
@@ -153,6 +155,8 @@ export async function mount(el: HTMLElement, opts: Options) {
     pairs.replaceChildren();
     features.replaceChildren();
     summary.textContent = "";
+    recent.hidden = false;
+    recent.textContent = "A projection will appear when a tracked limb approaches another person.";
     legend.replaceChildren();
     report(file ? "Opening local video…" : "Requesting access to the camera…");
     void video!.start(file);
@@ -201,6 +205,13 @@ export async function mount(el: HTMLElement, opts: Options) {
       label.style.setProperty("--pair-color", pairColor(ids.join("/")));
       return label;
     }));
+    const latest = update.frame.pairs.flatMap(({ strikes }) => strikes)
+      .reduce<Frame["pairs"][number]["strike"]>((first, strike) =>
+        !first || strike.time_to_contact < first.time_to_contact ? strike : first, null);
+    if (latest) {
+      const lead = Math.round(latest.time_to_contact * 1000);
+      recent.textContent = `Latest projection · #${latest.attacker} → #${latest.target} · ${lead} ms to closest approach · issued at ${end.toFixed(2)} s`;
+    }
     const { fp, backend } = update.metrics;
     summary.textContent = `Last 10 s · ${backend} pose · ${fp.toFixed(1)} analyzed fps · ${update.frame.pairs.length} current pairs`;
   }
@@ -215,7 +226,7 @@ export async function mount(el: HTMLElement, opts: Options) {
   liveControl.onclick = () => {
     video?.stop();
     q(".controls").hidden = false;
-    q(".privacy").hidden = chart.hidden = summary.hidden = legend.hidden = liveControl.hidden = true;
+    q(".privacy").hidden = chart.hidden = summary.hidden = legend.hidden = recent.hidden = liveControl.hidden = true;
     render();
     report("Scripted skeletons · Python heuristic");
   };
@@ -227,7 +238,9 @@ export async function mount(el: HTMLElement, opts: Options) {
     tier.textContent = scene.pattern === "NONE" ? title(scene.tier) : `${title(scene.tier)} · ${title(scene.pattern)}`;
     tier.style.color = colors[tierColor[scene.tier]];
     q(".clock").textContent = `${frame.t.toFixed(2)} s · ${frame.people.length} tracks · ${scene.n_active_dyads} active`;
-    const reason = frame.reasons[0] || "No evidence above the heuristic rules.";
+    const reason = frame.reasons[0] || (image && frame.people.length === 1
+      ? "Keep two people in view to inspect pair motion."
+      : "No positive evidence rules on this frame.");
     q(".reason").textContent = reason;
     const spoken = `${tier.textContent}. ${reason.replace(/\b\d+ms/, "a projected approach")}`;
     if (spoken !== lastAnnouncement) q(".announcement").textContent = lastAnnouncement = spoken;

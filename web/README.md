@@ -47,7 +47,11 @@ only once the visitor chooses a local video or clicks Use camera. There is
 one in-flight pose result. A sample is drawn from the source video at its
 reported media timestamp and transferred to an OffscreenCanvas worker for
 inference. The overlay is drawn over that same sample. The chart shows each
-tracked pair's heuristic scores over the last ten seconds. Unmount releases
+tracked pair's heuristic scores over the last ten seconds. The latest
+geometric projection remains readable after its arrow has disappeared. Its
+timestamp is the frame when it was issued. Its duration is estimated time to
+closest approach, and no forecast can be issued for a lone person.
+Unmount releases
 both workers, camera tracks, callbacks and object URLs.
 
 ## Verification

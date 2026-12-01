@@ -29,6 +29,7 @@ button:disabled, select:disabled { color: var(--fg-muted); cursor: default; }
 }
 .tier { font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
 .clock, .details, .caption, .chart-summary { color: var(--fg-dim); }
+.recent { padding: 6px 10px; color: var(--fg-dim); border-top: 1px solid var(--border); }
 .reason { min-height: 42px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .view, .chart { display: block; width: 100%; height: auto; }
 .view { aspect-ratio: 960 / 620; object-fit: contain; }
