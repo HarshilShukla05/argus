@@ -39,7 +39,8 @@ compression for JavaScript, JSON and WASM where available. The manifest's
 `initial_bytes` and `total_bytes` are quality-5 Brotli estimates. `files` lists
 both raw and compressed counts. Runtime progress uses decoded payload sizes.
 The host can use its fallback video when mount rejects. Camera access requires
-HTTPS or localhost. The host needs no cross-origin isolation headers.
+HTTPS or localhost. The host needs no cross-origin isolation headers. Software WebGPU adapters
+select the single-threaded WASM path.
 
 The Python worker starts after mount. The pose worker and its weights start
 only once the visitor chooses a local video or clicks Use camera. There is

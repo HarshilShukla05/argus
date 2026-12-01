@@ -18,4 +18,6 @@ container quota and Chromium 156.0.8078.79. Browser WASM performed 5.0
 analyzed observations per media second. Median pose inference was 109.8 ms
 and the median Python round trip was 5.8 ms, each measured through the browser
 test hook. That is CPU evidence. The repository's 8 fps WebGPU target is
-defined for recent laptop hardware.
+defined for recent laptop hardware. Forced software WebGPU instantiated the
+session but failed during warm-up and reverted to WASM. The final build skips
+known software adapters. Hardware WebGPU throughput remains unmeasured.

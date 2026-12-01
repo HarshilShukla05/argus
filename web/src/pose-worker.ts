@@ -28,7 +28,8 @@ async function init(manifest: Manifest) {
   self.postMessage({ progress: "Starting the pose runtime…" });
   if ("gpu" in navigator) {
     try {
-      if (await (navigator as any).gpu.requestAdapter()) await open(true);
+      const adapter = await (navigator as any).gpu.requestAdapter();
+      if (adapter && !adapter.info?.isFallbackAdapter) await open(true);
     } catch (error) {
       console.warn("MoveNet could not initialize WebGPU", error);
       // A browser can expose WebGPU while its driver cannot run a particular graph.
