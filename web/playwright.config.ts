@@ -11,6 +11,7 @@ export default defineConfig({
       executablePath: process.env.CHROMIUM,
       args: [
         "--use-fake-device-for-media-stream",
+        ...(process.env.ARGUS_CAMERA_VIDEO ? [`--use-file-for-fake-video-capture=${process.env.ARGUS_CAMERA_VIDEO}`] : []),
         ...(process.env.ARGUS_SOFTWARE_WEBGPU ? ["--enable-unsafe-webgpu", "--use-angle=swiftshader"] : []),
       ],
     },

@@ -57,3 +57,22 @@ test("requests a webcam only on click and stops every track when closed", async 
   expect(await page.evaluate(() => (window as any).cameraTest.track.readyState)).toBe("ended");
   await expect(page.locator("#demo")).toBeEmpty();
 });
+
+test("records real inference through the browser webcam API for an optional camera feed file", async ({ page, context }) => {
+  test.skip(!process.env.ARGUS_CAMERA_VIDEO, "Set ARGUS_CAMERA_VIDEO to a locally licensed Y4M video.");
+  await context.grantPermissions(["camera"]);
+  await page.goto("/projects/argus/demo/?test");
+  await page.getByRole("button", { name: "Start demo" }).click();
+  await page.getByRole("button", { name: "Use camera" }).click({ timeout: 35000 });
+  await expect.poll(() => page.evaluate(() => (window as any).mounted.test.live().length), { timeout: 33000 }).toBeGreaterThan(10);
+  const duration = Number(process.env.ARGUS_CAMERA_SECONDS || 12);
+  await page.waitForTimeout(duration * 1000);
+  const run = await page.evaluate(() => (window as any).mounted.test.live() as LiveFrame[]);
+  const cues = run.filter(({ frame }) => frame.pairs.some((pair) => pair.strike));
+  console.log(`Analyzed ${run.length} camera observations. ${cues.length} observations contain a geometric cue.`);
+  expect(run.some(({ frame }) => frame.pairs.length)).toBe(true);
+  const destination = process.env.ARGUS_CAMERA_TRACE;
+  if (destination) await writeFile(destination, JSON.stringify(run, null, 2));
+  if (cues.length) await expect(page.locator(".recent")).toContainText("Latest projection");
+  await page.getByRole("button", { name: "Stop video" }).click();
+});

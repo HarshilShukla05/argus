@@ -21,3 +21,30 @@ test hook. That is CPU evidence. The repository's 8 fps WebGPU target is
 defined for recent laptop hardware. Forced software WebGPU instantiated the
 session but failed during warm-up and reverted to WASM. The final build skips
 known software adapters. Hardware WebGPU throughput remains unmeasured.
+
+## Webcam projection check
+
+Chromium's fake camera device read 640 × 480, 15 fps frames from seconds
+18–35 of the public-domain 1901 film *Gordon Sisters Boxing*. The test requested
+camera permission and processed the returned MediaStream through the real
+MoveNet, browser tracker and Python pipeline. None of this footage is in the
+release. [Source and rights](https://commons.wikimedia.org/wiki/File:Gordon_Sisters_Boxing_(1901).webm)
+
+The application emitted projections on 2 of 57 analyzed camera observations.
+One projected a 206 ms closest approach. The next co-tracked observation
+was 333 ms later and showed a smaller wrist-to-head separation (98.6 to
+81.5 pixels in that fixed test image). That supports the direction of
+approach. Sampling was too sparse to verify the 206 ms estimate or locate
+actual contact. The other cue lost the wrist in the next observation. A
+separate modern boxing file produced a 236 ms cue near an already-extended
+glove. We could not validate successful advance timing there either.
+These tests verify browser output on real imagery and expose its timing
+limitations. They do not establish advance-warning accuracy.
+
+To replay the webcam test with your own local Y4M file:
+
+```bash
+cd web
+ARGUS_CAMERA_VIDEO=/path/to/local.y4m \
+  ARGUS_CAMERA_TRACE=/tmp/argus-camera.json npm test -- tests/video.spec.ts -g 'camera feed'
+```
