@@ -44,3 +44,10 @@ venv/
 
 # Local agent settings (shared agent definitions ARE committed)
 .claude/settings.local.json
+
+# Browser demo dependencies, build products and test recordings
+/web/node_modules/
+/web/dist/
+/web/.cache/
+/web/test-results/
+/web/playwright-report/
