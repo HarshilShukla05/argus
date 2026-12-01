@@ -553,3 +553,33 @@ would otherwise have poisoned training data silently.
 the Normal-split dyad yield turns out to be salvageable with a different
 sampling strategy (e.g. weighting toward UCF-Crime's rarer multi-person Normal
 clips) rather than treated as a fixed cost.
+
+---
+
+## D21 — Use a separately licensed browser pose model
+
+**Status:** active · **Date:** 2026-12-01
+
+The portfolio browser build runs the NumPy Argus core in a Pyodide worker.
+Scripted input uses the existing scenario generator. For local files and the
+webcam, a second worker runs Google's Apache-2.0 MoveNet MultiPose Lightning v1
+with ONNX Runtime Web. It prefers WebGPU and retries on single-threaded WASM.
+Use the checksum-pinned Xenova ONNX conversion. Source pixels stay in the
+tab's media and bitmap pipeline. The bundle distributes no learned Argus
+classifier, Ultralytics pose weights or footage of real people.
+
+Browser identity association follows ByteTrack's high/low confidence passes.
+The browser model has up to six candidates, so exact assignment over candidate
+subsets is small. The implementation uses bounding-box overlap and constant
+velocity rather than ByteTrack's Kalman state. Native YOLO and ByteTrack remain
+the reference for camera comparisons. Native `TrackStore` eviction and all
+kinematic/scoring rules stay in Python. Browser video consumes fresh timestamps
+at up to 30 observations per second, skips frames during backpressure and
+keeps the heuristic on every processed observation. The 15 Hz learned temporal
+resampling stage is unnecessary while the learned model is disabled.
+
+**Revisit if:** a representative clip set shows the browser detector or
+association loses too many relevant pairs, or a separately licensed and
+evaluated learned model becomes available.
+
+[Google model card](https://www.kaggle.com/models/google/movenet) · [ONNX conversion](https://huggingface.co/Xenova/movenet-multipose-lightning/tree/8506174df310cf154b97352afa98d1ea4b1e4b47)
