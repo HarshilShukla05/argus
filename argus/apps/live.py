@@ -1,8 +1,7 @@
 """Live visualiser -- watch the detection pipeline think.
 
 This runs the real `pose -> track -> normalize -> dyad` stack on a webcam, video
-file or RTSP stream and draws everything it computes. No trained model is
-involved: what you see is the geometry layer the model will consume.
+file or RTSP stream. Pass --model to score full windows with DyadNet.
 
 It exists to make the pipeline falsifiable by eye. Every number on screen is the
 number actually fed to the classifier, so if the wrist-to-head distance looks
@@ -20,8 +19,11 @@ Keys: q quit · f feature panel · s skeletons · SPACE pause · [ / ] threshold
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from collections import deque
+from contextlib import ExitStack
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -105,26 +107,33 @@ def draw_dyad(img: np.ndarray, d: DyadState, a: PersonState, b: PersonState) -> 
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, RED, 2, cv2.LINE_AA)
 
 
-def draw_feature_panel(img: np.ndarray, d: DyadState) -> None:
+def draw_feature_panel(img: np.ndarray, d: DyadState, score: float | None = None) -> None:
     """The relational block, verbatim. These are the model's actual inputs."""
     from argus.core.dyad import RELATIONAL_FEATURE_NAMES
 
     rows = [(n, float(d.features[i])) for i, n in enumerate(RELATIONAL_FEATURE_NAMES)]
-    w, h = 300, 18 * len(rows) + 34
-    x0, y0 = img.shape[1] - w - 12, 40  # below the HUD bar
-
-    panel = img[y0:y0 + h, x0:x0 + w]
-    cv2.addWeighted(panel, 0.25, np.zeros_like(panel), 0.75, 0, panel)
-
-    cv2.putText(img, f"dyad {d.key[0]}-{d.key[1]}", (x0 + 10, y0 + 20),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.5, WHITE, 1, cv2.LINE_AA)
+    # Scale the same panel to the output resolution. Clip on small camera frames.
+    scale = min(img.shape[1] / 340, max(0.6, img.shape[0] / 720))
+    w = int(304 * scale)
+    x = max(0, img.shape[1] - w - 8)
+    y = 44
+    line = max(11, int(19 * scale))
+    end = min(img.shape[0], y + line * (len(rows) + 2))
+    panel = img[y:end, x:x+w]
+    if not panel.size:
+        return
+    panel[:] = (panel * 0.20).astype(np.uint8)
+    title = f"Pair #{d.key[0]} / #{d.key[1]}"
+    if score is not None:
+        title += f"    p_now {score:.3f}"
+    cv2.putText(img, title, (x + 8, y + line), cv2.FONT_HERSHEY_SIMPLEX,
+                0.55 * scale, WHITE, 1, cv2.LINE_AA)
     for i, (name, val) in enumerate(rows):
-        y = y0 + 38 + i * 18
-        hot = abs(val) > 3.0
-        cv2.putText(img, name[:26], (x0 + 10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
-                    WHITE if hot else GREY, 1, cv2.LINE_AA)
-        cv2.putText(img, f"{val:+7.2f}", (x0 + w - 68, y), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
-                    AMBER if hot else GREY, 1, cv2.LINE_AA)
+        row_y = y + (i + 2) * line
+        cv2.putText(img, name, (x + 8, row_y), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.46 * scale, WHITE, 1, cv2.LINE_AA)
+        cv2.putText(img, f"{val:+7.2f}", (x + int(227 * scale), row_y),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.46 * scale, AMBER, 1, cv2.LINE_AA)
 
 
 TIER_STYLE = {
@@ -169,8 +178,6 @@ class ModelScorer:
             if len(buf) == self.window:
                 batch.append(np.stack(buf))
                 keys.append(key)
-            else:
-                out[key] = 0.0          # not enough history yet
         if batch:
             x = self.torch.from_numpy(np.stack(batch).astype(np.float32))
             with self.torch.no_grad():
@@ -194,7 +201,7 @@ def draw_scene(img: np.ndarray, v: SceneVerdict, reasons: list[str]) -> None:
     cv2.rectangle(img, (0, h - 92), (w, h), (18, 18, 18), -1)
     cv2.putText(img, label, (12, h - 64), cv2.FONT_HERSHEY_SIMPLEX, 0.75, col, 2, cv2.LINE_AA)
 
-    stat = f"score {v.score:.2f}   dyads {v.n_active_dyads}   in-deg {v.max_in_degree}   onlookers {v.onlookers}"
+    stat = f"scene score {v.score:.2f}   active pairs {v.n_active_dyads}   in-deg {v.max_in_degree}   onlookers {v.onlookers}"
     cv2.putText(img, stat, (12, h - 42), cv2.FONT_HERSHEY_SIMPLEX, 0.45, WHITE, 1, cv2.LINE_AA)
 
     if v.victims:
@@ -269,12 +276,35 @@ def main() -> None:
                     help="override the checkpoint's operating threshold")
     ap.add_argument("--demo", choices=sorted(SCENARIOS), help="synthetic scenario, no camera")
     ap.add_argument("--loop", action="store_true", help="repeat the demo scenario")
+    ap.add_argument("--record", type=Path, metavar="OUTPUT.mp4",
+                    help="render file input headlessly at its playback rate")
+    ap.add_argument("--trace", type=Path, metavar="FRAMES.jsonl",
+                    help="save unrounded scores for each recorded frame")
     args = ap.parse_args()
+    if args.demo and (args.model or args.record):
+        ap.error("--demo uses scripted skeletons and heuristic scoring")
+    if args.record:
+        if args.source.isdigit() or "://" in args.source:
+            ap.error("--record requires a video file")
+        if args.record.suffix.lower() != ".mp4":
+            ap.error("--record expects an MP4 destination")
+    if args.trace and not args.record:
+        ap.error("--trace requires --record")
+    paths = [Path(p).resolve() for p in (args.source, args.model, args.weights,
+             args.record, args.trace) if p is not None]
+    for dest in (args.record, args.trace):
+        if dest and paths.count(dest.resolve()) > 1:
+            ap.error("choose distinct input and output files")
 
     if args.demo:
         run_demo(args)
         return
 
+    with ExitStack() as resources:
+        run_live(args, resources)
+
+
+def run_live(args, resources: ExitStack) -> None:
     src = (
         LiveSource(int(args.source), target_fps=args.fps)
         if args.source.isdigit()
@@ -282,6 +312,11 @@ def main() -> None:
               else LiveSource(args.source, target_fps=args.fps))
     )
 
+    resources.callback(src.close)
+    writer = None
+    trace = resources.enter_context(args.trace.open("w")) if args.trace else None
+    if not args.record:
+        resources.callback(cv2.destroyAllWindows)
     pose = YoloPose(weights=args.weights, imgsz=args.imgsz, device=args.device)
     store, extractor = TrackStore(), DyadExtractor()
     scorer = ModelScorer(args.model) if args.model else None
@@ -292,16 +327,12 @@ def main() -> None:
     print(f"[argus] device={pose.device}  source={args.source}")
     if scorer:
         print(f"[argus] scoring: trained model {args.model}  threshold {thr:.3f}")
-        print("[argus] NOTE: this model was trained on NTU only. Measured on real"
-              " motion capture it false-fires on 51% of benign pairs -- expect"
-              " alerts on people simply standing close. Raise the threshold with"
-              " [ and ] to see the ranking rather than the decision.")
     else:
         print("[argus] scoring: physics heuristic (pass --model for the trained net)")
 
     show_features, show_skel, paused = args.features, True, False
     latencies: deque[float] = deque(maxlen=60)
-    strike_count = 0
+    strike_frames = 0
     last: np.ndarray | None = None
 
     for raw in src:
@@ -312,7 +343,7 @@ def main() -> None:
             dyads = extractor.extract(states, frame.t)
             latencies.append((time.perf_counter() - t0) * 1000.0)
 
-            evidence = {k: score_dyad(d) for k, d in dyads.items()}
+            evidence = {} if scorer else {k: score_dyad(d) for k, d in dyads.items()}
             scores = (
                 scorer.score(dyads) if scorer
                 else {k: e.score for k, e in evidence.items()}
@@ -325,23 +356,51 @@ def main() -> None:
                     draw_skeleton(img, s)
             for d in dyads.values():
                 draw_dyad(img, d, states[d.key[0]], states[d.key[1]])
-                if d.strike is not None:
-                    strike_count += 1
 
-            if show_features and dyads:
-                # Show the closest pair -- the one most likely to matter.
-                draw_feature_panel(img, min(dyads.values(), key=lambda x: x.features[0]))
+            strike_frames += sum(d.strike is not None for d in dyads.values())
+            focus = None
+            if dyads:
+                focus = (max(scores, key=scores.get) if scorer and scores else
+                         min(dyads, key=lambda k: dyads[k].features[0]))
+            if show_features and focus is not None:
+                draw_feature_panel(img, dyads[focus], scores.get(focus) if scorer else None)
 
             top = max(evidence.values(), key=lambda e: e.score, default=None)
             draw_scene(img, verdict, top.reasons if top else [])
 
-            ms = float(np.median(latencies)) if latencies else 0.0
-            top = max(scores.values(), default=0.0)
-            hud = (f"{ms:5.1f} ms  people {len(states)}  dyads {len(dyads)}  "
-                   f"strikes {strike_count}  p={top:.2f} thr={aggregator.active_threshold:.2f}")
-            cv2.rectangle(img, (0, 0), (img.shape[1], 30), (20, 20, 20), -1)
-            cv2.putText(img, hud, (10, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.55, WHITE, 1, cv2.LINE_AA)
+            if scorer:
+                field = f"p_now {max(scores.values()):.3f}" if scores else "p_now pending"
+                mode = "DyadNet"
+            else:
+                field = f"score {max(scores.values(), default=0.0):.3f}"
+                mode = "Heuristic"
+            hud = (f"Argus  |  {mode}   {field}   threshold {aggregator.active_threshold:.3f}"
+                   f"   tracks {len(states)}   pairs {len(dyads)}   t {frame.t:.2f}s")
+            diagnostics = (f"strike pair-frames {strike_frames}   "
+                           f"pose+geometry {np.median(latencies):.0f} ms")
+            if img.shape[1] >= 1280:
+                hud += f"   |   {diagnostics}"
+            cv2.rectangle(img, (0, 0), (img.shape[1], 36), (20, 20, 20), -1)
+            cv2.putText(img, hud, (10, 26), cv2.FONT_HERSHEY_SIMPLEX,
+                        min(0.76, img.shape[1] / 1500), WHITE, 1, cv2.LINE_AA)
             last = img
+            if args.record:
+                if writer is None:
+                    writer = cv2.VideoWriter(str(args.record), cv2.VideoWriter_fourcc(*"mp4v"),
+                                             src.fps, (img.shape[1], img.shape[0]))
+                    resources.callback(writer.release)
+                    if not writer.isOpened():
+                        raise OSError(f"cannot open recording: {args.record}")
+                writer.write(img)
+                if trace:
+                    trace.write(json.dumps({
+                        "frame": raw.index, "t": frame.t, "scorer": mode, "tracks": len(states),
+                        "dyads": len(dyads), "panel_pair": focus, "threshold": thr,
+                        "scores": {f"{a}-{b}": p for (a, b), p in scores.items()},
+                        "scene_score": verdict.score, "tier": verdict.tier.name,
+                        "pattern": verdict.pattern.name, "active": verdict.n_active_dyads,
+                    }, allow_nan=False) + "\n")
+                continue
 
         if last is not None:
             cv2.imshow("Argus -- live pipeline", last)
@@ -361,11 +420,11 @@ def main() -> None:
             aggregator.active_threshold = aggregator.confirm_threshold = new
             print(f"[argus] threshold -> {new:.2f}")
 
-    src.close()
-    cv2.destroyAllWindows()
+    if args.record and writer is None:
+        raise ValueError("input contained no decodable frames")
     if latencies:
         arr = np.array(latencies)
-        print(f"[argus] latency median {np.median(arr):.1f} ms  p90 {np.percentile(arr, 90):.1f} ms")
+        print(f"[argus] last {len(arr)} frames, pose+geometry median {np.median(arr):.1f} ms  p90 {np.percentile(arr, 90):.1f} ms")
 
 
 if __name__ == "__main__":
