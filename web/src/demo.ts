@@ -6,7 +6,13 @@ import type { Frame, Schema, Scenario, Manifest, Pair } from "./protocol";
 
 export const disclosure = "Pre-alpha research code. This demo uses the heuristic scorer, not the trained model. It is not a safety product. The repo's own ship gates are not met yet.";
 
-type Options = { theme: "dark" | "light"; reducedMotion: boolean; onStatus?: (message: string) => void };
+// inputs: "all" (default) offers scripted scenes, a local video and the camera.
+// "camera" offers only the camera, for a host page that wants the live case alone.
+type Options = {
+  theme: "dark" | "light"; reducedMotion: boolean; onStatus?: (message: string) => void;
+  inputs?: "all" | "camera";
+};
+const tierRank: Record<Frame["scene"]["tier"], number> = { NORMAL: 0, WATCH: 1, IMMINENT: 2, CONFIRMED: 3 };
 
 const dark = {
   bg: "#12181e", fg: "#eef3f6", muted: "#a7b4bf", border: "#415263", accent: "#8bb9ff",
@@ -82,6 +88,11 @@ export async function mount(el: HTMLElement, opts: Options) {
             <h2 class="features-heading">Closest pair</h2><dl class="features"></dl>
           </aside>
         </div>
+        <section class="catches-box" aria-label="Caught events" hidden>
+          <h2>Caught</h2>
+          <p class="caption">Each time the scene rises to Watch, Imminent or Confirmed, the moment stays here.</p>
+          <ol class="catches"></ol>
+        </section>
         <div class="foot">
           <p class="caption">TL = torso length. Arrows show projected limb motion.</p>
           <label><input type="checkbox" disabled> Learned model (needs licence check)</label>
@@ -138,13 +149,56 @@ export async function mount(el: HTMLElement, opts: Options) {
   const liveTrace: LiveFrame[] = [];
   const liveControl = q<HTMLButtonElement>(".stop-live");
   const testing = new URLSearchParams(location.search).has("test");
+  const cameraOnly = opts.inputs === "camera";
+  const catchesBox = q(".catches-box");
+  const catches = q<HTMLOListElement>(".catches");
+  let lastRank = 0;
+  let caught = 0;
+
+  // A persistent record of each rise in the scene tier, with a thumbnail of that frame.
+  function recordCatch(frame: Frame) {
+    const rank = tierRank[frame.scene.tier];
+    const rising = rank > lastRank;
+    lastRank = rank;
+    if (!rising || rank === 0) return;
+    const strike = frame.pairs.flatMap(({ strikes }) => strikes)
+      .reduce<Frame["pairs"][number]["strike"]>((first, s) => !first || s.time_to_contact < first.time_to_contact ? s : first, null);
+    const who = strike ? `#${strike.attacker} → #${strike.target}` : frame.focus ? `#${frame.focus.join(" / #")}` : "";
+    const item = document.createElement("li");
+    item.dataset.tier = frame.scene.tier;
+    const thumb = document.createElement("canvas");
+    thumb.width = 192;
+    thumb.height = Math.round(192 * canvas.height / Math.max(1, canvas.width));
+    thumb.getContext("2d")!.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+    thumb.setAttribute("role", "img");
+    thumb.setAttribute("aria-label", `Frame at ${frame.t.toFixed(1)} seconds`);
+    const tierName = frame.scene.pattern === "NONE" ? title(frame.scene.tier) : `${title(frame.scene.tier)} · ${title(frame.scene.pattern)}`;
+    const text = document.createElement("div");
+    text.append(node("strong", tierName), node("span", [`${frame.t.toFixed(1)} s`, who].filter(Boolean).join(" · ")),
+      node("small", frame.reasons[0] ?? ""));
+    item.append(thumb, text);
+    item.querySelector("strong")!.setAttribute("style", `color: ${colors[tierColor[frame.scene.tier]]}`);
+    catches.prepend(item);
+    while (catches.children.length > 8) catches.lastElementChild!.remove();
+    catchesBox.hidden = false;
+    caught++;
+  }
+  function idleCamera() {
+    tier.textContent = "Camera off";
+    tier.style.color = colors.muted;
+    q(".clock").textContent = "";
+    q(".reason").textContent = "Turn on your camera and put two people in view. Argus follows each pair and flags an attack as it happens.";
+    pairs.replaceChildren(node("p", "No people tracked yet"));
+    features.replaceChildren(node("dt", "Waiting for a pair"), node("dd", "—"));
+    canvas.getContext("2d")!.clearRect(0, 0, canvas.width, canvas.height);
+  }
 
   function startLive(file?: File) {
     stop();
     q(".controls").hidden = true;
     q(".privacy").hidden = false;
     liveControl.hidden = false;
-    liveControl.textContent = "Stop video";
+    liveControl.textContent = cameraOnly ? "Stop camera" : "Stop video";
     chart.hidden = summary.hidden = legend.hidden = false;
     liveTrace.length = 0;
     chart.getContext("2d")!.clearRect(0, 0, chart.width, chart.height);
@@ -159,9 +213,12 @@ export async function mount(el: HTMLElement, opts: Options) {
     recent.textContent = "A projection will appear when a tracked limb approaches another person.";
     legend.replaceChildren();
     report(file ? "Opening local video…" : "Requesting access to the camera…");
+    lastRank = 0;
+    if (cameraOnly) camera.hidden = true;
     void video!.start(file);
   }
   function showScoreHistory(update: LiveFrame) {
+    recordCatch(update.frame);
     liveTrace.push(update);
     if (liveTrace.length > 300) liveTrace.shift();
     const end = update.frame.t;
@@ -225,6 +282,13 @@ export async function mount(el: HTMLElement, opts: Options) {
   camera.onclick = () => startLive();
   liveControl.onclick = () => {
     video?.stop();
+    if (cameraOnly) {
+      liveControl.hidden = chart.hidden = summary.hidden = legend.hidden = recent.hidden = true;
+      camera.hidden = false;
+      idleCamera();
+      report("Camera off");
+      return;
+    }
     q(".controls").hidden = false;
     q(".privacy").hidden = chart.hidden = summary.hidden = legend.hidden = recent.hidden = liveControl.hidden = true;
     render();
@@ -326,8 +390,18 @@ export async function mount(el: HTMLElement, opts: Options) {
     video = new VideoAnalysis(engine, manifest, report, (update, image) => {
       display(update.frame, image);
       showScoreHistory(update);
-    }, () => { liveControl.textContent = "Back to scenarios"; });
-    await selectScenario();
+    }, () => { liveControl.textContent = cameraOnly ? "Stop camera" : "Back to scenarios"; });
+    if (cameraOnly) {
+      q(".controls").hidden = true;
+      q(".file-label").hidden = true;
+      q(".privacy").hidden = false;
+      camera.textContent = "Turn on camera";
+      camera.classList.add("action");
+      idleCamera();
+      report("Ready. Turn on your camera to start.");
+    } else {
+      await selectScenario();
+    }
     q(".body").hidden = false;
   } catch (error) {
     const message = "Argus could not start in this browser.";
@@ -335,6 +409,6 @@ export async function mount(el: HTMLElement, opts: Options) {
     unmount();
     throw error;
   }
-  const test = testing ? { scenario, frame: () => current, live: () => liveTrace.slice(), startup: () => ({ pythonReadyMs, scenarioMs }) } : undefined;
+  const test = testing ? { scenario, frame: () => current, live: () => liveTrace.slice(), caught: () => caught, startup: () => ({ pythonReadyMs, scenarioMs }) } : undefined;
   return { unmount, test };
 }

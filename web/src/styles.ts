@@ -48,6 +48,13 @@ h2:not(:first-child) { margin-top: 14px; }
 dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; margin: 0; }
 dt { overflow-wrap: anywhere; color: var(--fg-dim); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
+.catches-box { border: 1px solid var(--border); background: var(--bg-raised); padding: 12px; margin-top: 12px; }
+.catches { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.catches li { display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 10px; align-items: start; border-top: 1px solid var(--border); padding-top: 8px; }
+.catches canvas { width: 192px; height: auto; border: 1px solid var(--border); background: var(--bg-dim); }
+.catches div { display: grid; gap: 2px; }
+.catches small { color: var(--fg-dim); }
+@media (max-width: 670px) { .catches li { grid-template-columns: 120px minmax(0, 1fr); } .catches canvas { width: 120px; } }
 .foot { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 6px; justify-content: space-between; margin-top: 12px; }
 .foot label { color: var(--fg-dim); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
