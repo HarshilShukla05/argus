@@ -48,6 +48,8 @@ def test_recording_only_reports_completed_windows(tmp_path, monkeypatch):
     assert ready["panel_pair"] == [1, 2]
     assert 0 <= ready["scores"]["1-2"] <= 1
     assert ready["threshold"] == 0.75
+    assert ready["strike_predictions"] == []
+    assert ready["involved"] in ([], [1, 2])
     assert all(row["scores"] == {} for row in rows[WINDOW_FRAMES:])
     output = cv2.VideoCapture(str(recording))
     try:

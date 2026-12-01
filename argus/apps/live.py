@@ -23,6 +23,7 @@ import json
 import time
 from collections import deque
 from contextlib import ExitStack
+from dataclasses import asdict
 from pathlib import Path
 
 import cv2
@@ -399,6 +400,10 @@ def run_live(args, resources: ExitStack) -> None:
                         "scores": {f"{a}-{b}": p for (a, b), p in scores.items()},
                         "scene_score": verdict.score, "tier": verdict.tier.name,
                         "pattern": verdict.pattern.name, "active": verdict.n_active_dyads,
+                        "involved": verdict.involved, "aggressors": verdict.aggressors,
+                        "victims": verdict.victims,
+                        "strike_predictions": [asdict(d.strike) for d in dyads.values()
+                                               if d.strike is not None],
                     }, allow_nan=False) + "\n")
                 continue
 
