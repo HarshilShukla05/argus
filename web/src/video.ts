@@ -62,12 +62,17 @@ export class VideoAnalysis {
       await Promise.all([metadata, this.ready]);
       signal.throwIfAborted();
       await this.engine.call("reset");
-      await pose.call("reset");
       signal.throwIfAborted();
       const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
       this.input.width = Math.round(video.videoWidth * scale);
       this.input.height = Math.round(video.videoHeight * scale);
       const ctx = this.input.getContext("2d")!;
+      this.report("Preparing pose inference…");
+      const warmup = await createImageBitmap(this.input);
+      if (signal.aborted) return warmup.close();
+      await pose.call("frame", { bitmap: warmup, time: 0 }, [warmup]);
+      await pose.call("reset");
+      signal.throwIfAborted();
       let index = 0;
       let lastTime = -Infinity;
       const observationTimes: number[] = [];

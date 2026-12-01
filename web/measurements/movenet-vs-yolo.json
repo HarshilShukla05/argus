@@ -1,0 +1,487 @@
+{
+  "sampled_frames": 44,
+  "browser_candidate_pairs": 25,
+  "matched_pairs": 25,
+  "mean_abs_score_difference": 7.562034513762639e-05,
+  "max_abs_score_difference": 0.0009606615893214474,
+  "median_browser_pose_ms": 109.80000000074506,
+  "median_browser_python_round_trip_ms": 5.800000000745058,
+  "analyzed_frames_per_media_second": 5.0,
+  "rows": [
+    {
+      "t": 0,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.9448639232156737,
+        0.9661014791290533
+      ]
+    },
+    {
+      "t": 0.733333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.9470159716933482,
+        0.9646991999907235
+      ]
+    },
+    {
+      "t": 0.933333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.9470755992893353,
+        0.9645726973568067
+      ]
+    },
+    {
+      "t": 1.2,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.9484590126650932,
+        0.9680154286363435
+      ]
+    },
+    {
+      "t": 1.733333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.6138756400027712,
+        0.8173501884329093
+      ]
+    },
+    {
+      "t": 2.066667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.684738377913565,
+        0.5551203234379609
+      ]
+    },
+    {
+      "t": 2.4,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.6173713959407751,
+        0.6055343370730255
+      ]
+    },
+    {
+      "t": 2.733333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.7431010081933387,
+        0.5490451772349974
+      ]
+    },
+    {
+      "t": 2.933333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.7255844408208079,
+        0.622226462805754
+      ]
+    },
+    {
+      "t": 3.066667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.7371991352069985,
+        0.6323691715058848
+      ]
+    },
+    {
+      "t": 3.333333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.7598297534089431,
+        0.6626647955612134
+      ]
+    },
+    {
+      "t": 3.533333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.6426573289036688,
+        0.7437421566738557
+      ]
+    },
+    {
+      "t": 3.733333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.6964107926965714,
+        0.6905905116099581
+      ]
+    },
+    {
+      "t": 3.866667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.04009556983588357,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8373155793457424,
+        0.6671146467592506
+      ]
+    },
+    {
+      "t": 4,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.04244013646793251,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.04147947487861106,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8211467169419223,
+        0.6196523112572895
+      ]
+    },
+    {
+      "t": 4.133333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8269835495648045,
+        0.7208466622531704
+      ]
+    },
+    {
+      "t": 4.266667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8330944093313998,
+        0.7416549541519902
+      ]
+    },
+    {
+      "t": 4.4,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8473098227376853,
+        0.750997976999044
+      ]
+    },
+    {
+      "t": 4.533333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8636857041283462,
+        0.6694084855563935
+      ]
+    },
+    {
+      "t": 4.666667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8562226093977019,
+        0.6668216183742144
+      ]
+    },
+    {
+      "t": 4.866667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.8488598946927789,
+        0.8366577603995909
+      ]
+    },
+    {
+      "t": 5,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.7801533223532399,
+        0.7923172234157357
+      ]
+    },
+    {
+      "t": 5.133333,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.5719088027568965,
+        0.667996159325384
+      ]
+    },
+    {
+      "t": 5.266667,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.6669038442744811,
+        0.8143885321916184
+      ]
+    },
+    {
+      "t": 5.4,
+      "browser_pair": [
+        1,
+        2
+      ],
+      "browser_score": 0.039165722796764356,
+      "browser_tier": "NORMAL",
+      "native_pair": [
+        1,
+        2
+      ],
+      "native_score": 0.039165722796764356,
+      "native_tier": "NORMAL",
+      "ious": [
+        0.72746469671526,
+        0.7393853813195063
+      ]
+    }
+  ]
+}

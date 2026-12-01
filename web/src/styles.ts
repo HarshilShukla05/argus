@@ -34,6 +34,9 @@ button:disabled, select:disabled { color: var(--fg-muted); cursor: default; }
 .view { aspect-ratio: 960 / 620; object-fit: contain; }
 .chart { height: 80px; background: var(--bg-dim); }
 .chart-summary { padding: 4px 8px; }
+.chart-legend { display: flex; gap: 4px 10px; flex-wrap: wrap; list-style: none; margin: 0; padding: 4px 8px; }
+.chart-legend li { border-left: 3px solid var(--pair-color); padding-left: 5px; }
+.privacy { margin-bottom: 9px; }
 aside { border: 1px solid var(--border); background: var(--bg-raised); min-width: 0; padding: 12px; }
 h2 { font-size: inherit; margin: 0 0 8px; }
 h2:not(:first-child) { margin-top: 14px; }

@@ -9,7 +9,7 @@ test("analyzes a local file without uploading it", async ({ page }) => {
   const errors: string[] = [];
   page.on("request", (req) => requests.push({ url: req.url(), method: req.method() }));
   page.on("pageerror", (err) => errors.push(err.message));
-  page.on("console", (event) => { if (event.type() === "error") console.log(event.text()); });
+  page.on("console", (event) => { if (["error", "warning"].includes(event.type())) console.log(event.text()); });
   await page.goto("/projects/argus/demo/?test");
   await page.getByRole("button", { name: "Start demo" }).click();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled({ timeout: 35000 });

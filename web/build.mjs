@@ -46,7 +46,7 @@ await mkdir(pose);
 const ort = join(root, "node_modules", "onnxruntime-web", "dist");
 for (const file of [
   "ort.webgpu.min.mjs", "ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm",
-  "ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm",
+  "ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm",
 ]) {
   await copyFile(join(ort, file), join(pose, file));
 }

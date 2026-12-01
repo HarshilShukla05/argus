@@ -29,7 +29,8 @@ async function init(manifest: Manifest) {
   if ("gpu" in navigator) {
     try {
       if (await (navigator as any).gpu.requestAdapter()) await open(true);
-    } catch {
+    } catch (error) {
+      console.warn("MoveNet could not initialize WebGPU", error);
       // A browser can expose WebGPU while its driver cannot run a particular graph.
       session = undefined;
     }
@@ -85,6 +86,7 @@ async function infer(data: { bitmap: ImageBitmap; time: number }) {
     out = await predict();
   } catch (error) {
     if (backend !== "WebGPU") throw error;
+    console.warn("MoveNet switched to the WASM backend", error);
     await session.release().catch(() => {});
     await open(false);
     out = await predict();

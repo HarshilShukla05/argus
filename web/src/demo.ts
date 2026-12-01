@@ -73,7 +73,7 @@ export async function mount(el: HTMLElement, opts: Options) {
               <canvas class="view" role="img" aria-label="Tracked skeletons, pair links and geometric forecasts"></canvas>
               <p class="reason"></p>
               <canvas class="chart" role="img" aria-label="Pair heuristic scores over the previous ten seconds" width="960" height="80" hidden></canvas>
-              <p class="chart-summary" hidden></p>
+              <p class="chart-summary" hidden></p><ul class="chart-legend" hidden aria-label="Visible pair scores"></ul>
             </div>
           </div>
           <aside aria-label="Evidence">
@@ -132,6 +132,7 @@ export async function mount(el: HTMLElement, opts: Options) {
   let video: VideoAnalysis | undefined;
   const chart = q<HTMLCanvasElement>(".chart");
   const summary = q(".chart-summary");
+  const legend = q(".chart-legend");
   const liveTrace: LiveFrame[] = [];
   const liveControl = q<HTMLButtonElement>(".stop-live");
   const testing = new URLSearchParams(location.search).has("test");
@@ -142,7 +143,7 @@ export async function mount(el: HTMLElement, opts: Options) {
     q(".privacy").hidden = false;
     liveControl.hidden = false;
     liveControl.textContent = "Stop video";
-    chart.hidden = summary.hidden = false;
+    chart.hidden = summary.hidden = legend.hidden = false;
     liveTrace.length = 0;
     chart.getContext("2d")!.clearRect(0, 0, chart.width, chart.height);
     canvas.getContext("2d")!.clearRect(0, 0, canvas.width, canvas.height);
@@ -152,6 +153,7 @@ export async function mount(el: HTMLElement, opts: Options) {
     pairs.replaceChildren();
     features.replaceChildren();
     summary.textContent = "";
+    legend.replaceChildren();
     report(file ? "Opening local video…" : "Requesting access to the camera…");
     void video!.start(file);
   }
@@ -176,9 +178,12 @@ export async function mount(el: HTMLElement, opts: Options) {
     ctx.lineTo(chart.width, chart.height / 2);
     ctx.stroke();
     const palette = [colors.accent, colors.green, colors.violet, colors.orange, colors.aqua];
-    [...values.values()].forEach((series, i) => {
-      if (series.length < 2) return;
-      ctx.strokeStyle = palette[i % palette.length];
+    const pairColor = (pair: string) => {
+      const [a, b] = pair.split("/").map(Number);
+      return palette[(a * 3 + b) % palette.length];
+    };
+    for (const [pair, series] of values) {
+      ctx.strokeStyle = pairColor(pair);
       ctx.lineWidth = 2;
       ctx.beginPath();
       let prev = -Infinity;
@@ -190,7 +195,12 @@ export async function mount(el: HTMLElement, opts: Options) {
         prev = time;
       }
       ctx.stroke();
-    });
+    }
+    legend.replaceChildren(...update.frame.pairs.map(({ ids, evidence }) => {
+      const label = node("li", `#${ids.join("/#")} ${evidence.score.toFixed(3)}`);
+      label.style.setProperty("--pair-color", pairColor(ids.join("/")));
+      return label;
+    }));
     const { fp, backend } = update.metrics;
     summary.textContent = `Last 10 s · ${backend} pose · ${fp.toFixed(1)} analyzed fps · ${update.frame.pairs.length} current pairs`;
   }
@@ -200,11 +210,12 @@ export async function mount(el: HTMLElement, opts: Options) {
     if (file) startLive(file);
     fileInput.value = "";
   };
-  q<HTMLButtonElement>(".camera").onclick = () => startLive();
+  const camera = q<HTMLButtonElement>(".camera");
+  camera.onclick = () => startLive();
   liveControl.onclick = () => {
     video?.stop();
     q(".controls").hidden = false;
-    q(".privacy").hidden = chart.hidden = summary.hidden = liveControl.hidden = true;
+    q(".privacy").hidden = chart.hidden = summary.hidden = legend.hidden = liveControl.hidden = true;
     render();
     report("Scripted skeletons · Python heuristic");
   };
@@ -265,7 +276,7 @@ export async function mount(el: HTMLElement, opts: Options) {
   const scenario = (name: Scenario) => rpc<Frame[]>("scenario", name);
   async function selectScenario() {
     stop();
-    play.disabled = step.disabled = select.disabled = true;
+    play.disabled = step.disabled = select.disabled = fileInput.disabled = camera.disabled = true;
     report("Running the Python scene pipeline…");
     try {
       const started = performance.now();
@@ -276,7 +287,7 @@ export async function mount(el: HTMLElement, opts: Options) {
       render();
       report("Scripted skeletons · Python heuristic");
     } finally {
-      if (active) play.disabled = select.disabled = false;
+      if (active) play.disabled = select.disabled = fileInput.disabled = camera.disabled = false;
     }
   }
   play.onclick = () => timer === undefined ? start() : stop();
